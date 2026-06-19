@@ -32,3 +32,17 @@ def sample_chunks():
         Chunk(id="sec::0", text="Passwords must be at least 14 characters.",
               source="sec.md", title="Security", chunk_index=0),
     ]
+
+
+class FakeGenerator:
+    """Offline generator. Echoes the first context item with a [1] citation, or
+    refuses if there is no context."""
+    def generate(self, question: str, context) -> str:
+        if not context:
+            return "I don't have information on that."
+        return f"Based on the docs: {context[0].chunk.text} [1]"
+
+
+@pytest.fixture
+def fake_generator():
+    return FakeGenerator()
