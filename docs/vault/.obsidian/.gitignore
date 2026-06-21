@@ -1,0 +1,8 @@
+# Machine-specific Obsidian state — not shared
+workspace.json
+workspace-mobile.json
+appearance.json
+core-plugins-migration.json
+/plugins/
+/themes/
+/snippets/
