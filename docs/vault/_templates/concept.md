@@ -13,9 +13,10 @@ anki:
 <motivation and tradeoffs>
 
 ## How it connects
-- Upstream: [[ ]]
-- Downstream: [[ ]]
-- Related: [[ ]]
+<!-- Fill each line with wikilinks to other concept notes, e.g. Upstream: [[Chunking]]. Delete a line if it has no link (empty [[ ]] creates phantom graph nodes). -->
+- Upstream: 
+- Downstream: 
+- Related: 
 
 ## In this codebase
 - [rag/<file>.py](../../rag/<file>.py)
