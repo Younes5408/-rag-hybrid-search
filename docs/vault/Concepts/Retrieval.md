@@ -13,7 +13,7 @@ Retrieval is the stage that takes a user's query and fetches the most relevant c
 Retrieval is the quality bottleneck for the entire RAG pipeline: if the wrong chunks are fetched, the generator has no chance of producing a correct answer. The `Retriever` class only covers dense retrieval; the full hybrid system also runs BM25 keyword search in parallel (via `KeywordIndex`), and the two result lists are merged at the next stage by Fusion (RRF). Keeping `Retriever` focused on a single responsibility — embed and query — makes it easier to swap the underlying model or store. The `top_k` setting is a key tuning knob: higher values improve recall (fewer missed relevant chunks) but push more noise into the generation prompt.
 
 ## How it connects
-- Upstream: [[Vector Store (ANN)]], [[Keyword Index (BM25)]]
+- Upstream: [[Vector Store (ANN)]], [[Keyword Index (BM25)]] (runs in parallel with dense retrieval, not consumed inside `Retriever` — the two lists are merged at [[Fusion (RRF)]])
 - Downstream: [[Fusion (RRF)]]
 - Related: [[Hybrid Search]]
 
