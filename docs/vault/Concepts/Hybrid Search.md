@@ -22,6 +22,8 @@ Dense (vector) retrieval is excellent at matching by *meaning*: a query about "s
 
 ## In this codebase
 
+> **Status:** Hybrid search is the target architecture. The BM25 (`rag/keyword_index.py`) and RRF fusion (`rag/fusion.py`) pieces are implemented and unit-tested, but they are not yet wired into the running pipeline. The live query path (`rag/pipeline.py`, `rag/api.py`) currently runs dense retrieval only; wiring in the sparse leg and fusion is the next integration step.
+
 - [rag/retriever.py](../../rag/retriever.py) — dense retrieval leg: embeds the query with `Embedder`, then calls `VectorStore.query()` to get the top-k nearest-neighbour chunks. This is the vector half of hybrid search.
 - [rag/fusion.py](../../rag/fusion.py) — implements `reciprocal_rank_fusion(ranked_lists, k=60)`: takes any number of ranked lists of doc IDs and returns a single merged ranking using the `1 / (k + rank)` formula. The docstring explicitly notes that using rank position avoids normalising incompatible score scales (cosine similarity vs BM25).
 

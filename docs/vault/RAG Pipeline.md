@@ -16,3 +16,5 @@ This is the entry point to the RAG pipeline learning vault. Open the graph view 
 ## Cross-cutting
 
 [[Hybrid Search]] — A unified retrieval strategy combining dense vector search with sparse keyword matching to improve recall and relevance.
+
+> **Current pipeline status:** Steps 4b ([[Keyword Index (BM25)]]) and 6 ([[Fusion (RRF)]]) are implemented and tested but not yet active in the wired pipeline. The live query flow (`rag/pipeline.py` + `rag/api.py`) currently runs dense-only (steps 3 → 4a → 5 → 7 → 8); hybrid fusion is the next integration step.
