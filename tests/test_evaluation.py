@@ -1,6 +1,6 @@
 from rag.evaluation import (
     hit_at_k, recall_at_k, reciprocal_rank,
-    load_dataset, evaluate_retrieval,
+    load_dataset, evaluate_retrieval, span_present,
     citation_correct, answer_refused, evaluate_answers,
 )
 from rag.models import Chunk, RetrievedChunk, Answer
@@ -56,10 +56,30 @@ def test_evaluate_retrieval_aggregates_over_in_corpus_questions():
     # fake retriever: 'pto' -> hr.md first (rank1); 'exp' -> exp.md second (rank2)
     table = {"pto": [_rc("hr.md"), _rc("x.md")],
              "exp": [_rc("y.md"), _rc("exp.md")]}
-    result = evaluate_retrieval(dataset, lambda q: table[q], k=2)
+    result = evaluate_retrieval(dataset, lambda q: table[q], ks=[2])
     assert result["n"] == 2                  # refusal question excluded
-    assert result["recall_at_k"] == 1.0      # both found within k=2
+    assert result["recall"][2] == 1.0        # both found within k=2
     assert result["mrr"] == 0.75             # (1/1 + 1/2) / 2
+
+
+def test_span_present_normalizes_whitespace():
+    # line wrap in the chunk text must not break matching
+    assert span_present(["Passwords rotate\nevery 180 days."], "rotate every 180 days") is True
+    assert span_present(["totally unrelated text"], "rotate every 180 days") is False
+
+
+def test_evaluate_retrieval_span_recall_uses_chunk_text():
+    dataset = [{"question": "q", "expected_sources": ["a.md"],
+                "answer_span": "the magic phrase"}]
+
+    def retrieve(_q):
+        return [RetrievedChunk(
+            chunk=Chunk(id="a.md::0", text="prelude THE MAGIC PHRASE epilogue",
+                        source="a.md", title="a", chunk_index=0), score=1.0)]
+
+    result = evaluate_retrieval(dataset, retrieve, ks=[1])
+    assert result["recall"][1] == 1.0
+    assert result["span_recall"][1] == 1.0
 
 
 # --- answer eval ---
