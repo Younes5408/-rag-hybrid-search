@@ -75,15 +75,19 @@ single biggest external-dependency risk.
 the `Generator` seam — contained), then a provider fallback chain + caching. Deliberately
 not done yet to keep focus on retrieval; it's a small, contained add when needed.
 
-## 6. Retrieval quality is untuned — 🔴 → Phase 3 (eval first)
+## 6. Retrieval quality — 🟡 measured (Phase 3/3.5); some levers remain
 
-**Now:** fixed-character chunking (splits mid-sentence); no reranking stage; `top_k`,
-`candidate_k`, and the RRF `k` constant are **unmeasured defaults**.
+**Done:** Phase 3 built the eval harness; Phase 3.5 hardened the corpus to 17 docs in
+overlapping clusters + 40 labeled questions and measured dense/sparse/hybrid
+(recall@k, MRR, chunk-level span recall). The eval-driven loop already paid off:
+it exposed BM25's lack of stemming (`password` ≠ `passwords`) as a real regression,
+which was fixed by stemming the tokenizer — hybrid is now strictly best on the set.
 
-**Why we don't "fix" it yet:** tuning without measurement is guessing — the opposite of
-production discipline. **Phase 3 (evaluation harness: recall@k, MRR, citation
-correctness)** is the prerequisite. After that: tune chunking, consider a cross-encoder
-reranker as the next quality lever.
+**Still open:** fixed-character chunking splits mid-sentence; no cross-encoder
+**reranking** stage (the usual next quality lever); `candidate_k` and the RRF `k`
+constant remain reasonable-but-unswept defaults. The metrics are also near-ceiling on
+this clean synthetic corpus — a larger/noisier real corpus would stress them more.
+The harness is in place to tune any of these with data rather than guesses.
 
 ## 7. No observability — 🔴 → Phase 4
 
