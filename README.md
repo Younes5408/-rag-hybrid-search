@@ -16,8 +16,20 @@ cp .env.example .env            # then put your free Groq key in .env
 ## Ingest the docs
 
 ```bash
-python -m rag.ingest
+python -m rag.ingest      # idempotent: re-running upserts, never duplicates
 ```
+
+## Compare retrieval modes (Phase 2)
+
+Hybrid search combines dense vector search with BM25 keyword search, fused via
+Reciprocal Rank Fusion. To see dense vs sparse vs hybrid side by side:
+
+```bash
+python -m rag.ingest      # if not already done
+python -m rag.compare
+```
+
+The `/query` endpoint uses hybrid retrieval by default.
 
 ## Run the API
 
