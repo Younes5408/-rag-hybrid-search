@@ -29,3 +29,50 @@ def test_retriever_returns_top_k_for_query():
     results = retriever.retrieve("how much pto")
     assert len(results) == 1
     assert results[0].chunk.source == "hr.md"
+
+
+from rag.retriever import HybridRetriever, SearchRetriever
+from rag.keyword_index import KeywordIndex
+
+
+class _QueryStubEmbedder:
+    """Embeds any query as the vector [1, 0] (matches chunk A in the hybrid test)."""
+    def embed(self, texts):
+        return [[1.0, 0.0] for _ in texts]
+
+
+def test_dense_retriever_accepts_optional_k():
+    chunks = [Chunk(id=str(i), text="t", source="s", title="s", chunk_index=i)
+              for i in range(5)]
+    store = InMemoryVectorStore()
+    store.add(chunks, [[1.0, 0.0] for _ in chunks])
+    dense = Retriever(embedder=_QueryStubEmbedder(), store=store, top_k=2)
+    assert len(dense.retrieve("q")) == 2          # default top_k
+    assert len(dense.retrieve("q", k=4)) == 4     # override
+
+
+def test_hybrid_rescues_sparse_only_match():
+    a = Chunk(id="A", text="alpha alpha", source="A.md", title="A", chunk_index=0)
+    b = Chunk(id="B", text="beta beta", source="B.md", title="B", chunk_index=0)
+    c = Chunk(id="C", text="gamma unique", source="C.md", title="C", chunk_index=0)
+
+    store = InMemoryVectorStore()
+    # dense ranking for query vector [1,0]: A (1.0) > B (0.6) > C (0.0)
+    store.add([a, b, c], [[1.0, 0.0], [0.6, 0.8], [0.0, 1.0]])
+    dense = Retriever(embedder=_QueryStubEmbedder(), store=store, top_k=2)
+    keyword = KeywordIndex([a, b, c])
+
+    # dense-only top-2 would be {A, B}; sparse puts C first (only doc with 'unique')
+    hybrid = HybridRetriever(dense=dense, keyword=keyword, top_k=2,
+                             candidate_k=3, rrf_k=60)
+    ids = {rc.chunk.id for rc in hybrid.retrieve("unique")}
+    assert ids == {"A", "C"}  # C rescued by sparse, A kept from dense
+
+
+def test_dense_and_hybrid_satisfy_search_retriever_protocol():
+    store = InMemoryVectorStore()
+    dense = Retriever(embedder=_QueryStubEmbedder(), store=store, top_k=2)
+    hybrid = HybridRetriever(dense=dense, keyword=KeywordIndex([]), top_k=2)
+    # The seam that keeps the Qdrant swap drop-in: both are SearchRetrievers.
+    assert isinstance(dense, SearchRetriever)
+    assert isinstance(hybrid, SearchRetriever)

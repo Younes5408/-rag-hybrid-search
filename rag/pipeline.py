@@ -1,11 +1,11 @@
-from rag.retriever import Retriever
+from rag.retriever import SearchRetriever
 from rag.generator import Generator
 from rag.citations import extract_cited_sources
 from rag.models import Answer
 
 
 class QueryService:
-    def __init__(self, retriever: Retriever, generator: Generator):
+    def __init__(self, retriever: SearchRetriever, generator: Generator):
         self._retriever = retriever
         self._generator = generator
 
