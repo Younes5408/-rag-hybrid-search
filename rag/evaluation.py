@@ -88,3 +88,58 @@ def evaluate_answers(dataset: list[dict], answer_fn) -> dict:
         correct += 1 if ok else 0
     n = len(dataset)
     return {"n": n, "accuracy": correct / n if n else 0.0}
+
+
+# --- scorecard entrypoint ---
+
+def _build_retrievers():
+    from rag.config import Settings
+    from rag.embedder import SentenceTransformerEmbedder
+    from rag.vector_store import ChromaVectorStore
+    from rag.retriever import Retriever, HybridRetriever
+    from rag.keyword_index import KeywordIndex
+
+    settings = Settings.from_env()
+    embedder = SentenceTransformerEmbedder(settings.embedding_model)
+    store = ChromaVectorStore(persist_dir=settings.chroma_dir)
+    dense = Retriever(embedder=embedder, store=store, top_k=settings.top_k)
+    keyword = KeywordIndex(store.all_chunks())
+    hybrid = HybridRetriever(dense=dense, keyword=keyword, top_k=settings.top_k)
+    return dense, keyword, hybrid, settings.top_k
+
+
+def main() -> None:
+    import os
+    dataset = load_dataset("eval/questions.json")
+    dense, keyword, hybrid, k = _build_retrievers()
+
+    modes = {
+        "dense": lambda q: dense.retrieve(q, k=k),
+        "sparse": lambda q: keyword.search(q, k),
+        "hybrid": lambda q: hybrid.retrieve(q),
+    }
+    in_corpus = sum(1 for d in dataset if not d.get("expect_refusal"))
+    print(f"Retrieval scorecard (k={k}, n={in_corpus} in-corpus questions)")
+    print(f"  {'mode':6s}  {'recall@k':>9s}  {'MRR':>6s}")
+    for name, fn in modes.items():
+        r = evaluate_retrieval(dataset, fn, k)
+        print(f"  {name:6s}  {r['recall_at_k']:>9.3f}  {r['mrr']:>6.3f}")
+
+    if os.getenv("RUN_GROQ_LIVE") == "1":
+        from rag.config import Settings
+        from rag.generator import GroqGenerator
+        from rag.pipeline import QueryService
+        settings = Settings.from_env()
+        service = QueryService(
+            retriever=hybrid,
+            generator=GroqGenerator(api_key=settings.groq_api_key,
+                                    model=settings.groq_model))
+        a = evaluate_answers(dataset, lambda q: service.answer(q))
+        print(f"\nAnswer eval (hybrid + live Groq): "
+              f"accuracy {a['accuracy']:.3f} over {a['n']} questions")
+    else:
+        print("\n(Set RUN_GROQ_LIVE=1 to also run answer-quality eval against Groq.)")
+
+
+if __name__ == "__main__":
+    main()

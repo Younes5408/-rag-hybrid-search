@@ -31,6 +31,22 @@ python -m rag.compare
 
 The `/query` endpoint uses hybrid retrieval by default.
 
+## Evaluate retrieval quality (Phase 3)
+
+Measure recall@k and MRR over a labeled question set (`eval/questions.json`),
+comparing dense vs sparse vs hybrid:
+
+```bash
+python -m rag.ingest        # if not already done
+python -m rag.evaluation    # free; no LLM calls
+```
+
+To also score answer quality (citation correctness + refusal) against Groq:
+
+```bash
+RUN_GROQ_LIVE=1 python -m rag.evaluation
+```
+
 ## Run the API
 
 ```bash
