@@ -1,12 +1,17 @@
 import re
+import snowballstemmer
 from rank_bm25 import BM25Okapi
 from rag.models import Chunk, RetrievedChunk
 
 _TOKEN = re.compile(r"[a-z0-9]+")
+_STEMMER = snowballstemmer.stemmer("english")
 
 
 def tokenize(text: str) -> list[str]:
-    return _TOKEN.findall(text.lower())
+    # stem so morphological variants match (password == passwords); applied to
+    # both documents and queries, so matching stays consistent.
+    words = _TOKEN.findall(text.lower())
+    return _STEMMER.stemWords(words)
 
 
 class KeywordIndex:
