@@ -38,25 +38,54 @@ def load_dataset(path: str) -> list[dict]:
         return json.load(f)
 
 
-def evaluate_retrieval(dataset: list[dict], retrieve_fn, k: int) -> dict:
-    """Average recall@k and MRR over the in-corpus questions.
+def _normalize(text: str) -> str:
+    """Collapse all whitespace and lowercase, so line wraps don't affect matching."""
+    return " ".join(text.split()).lower()
 
-    retrieve_fn: callable(query) -> list[RetrievedChunk], already ranked.
+
+def span_present(chunk_texts: list[str], answer_span: str) -> bool:
+    """True if the answer span appears (whitespace-normalized) in any chunk text.
+
+    This is the chunk-level (passage) signal: doc-level recall says the right
+    *file* was retrieved; span recall says the right *passage* was retrieved.
+    """
+    span = _normalize(answer_span)
+    return any(span in _normalize(t) for t in chunk_texts)
+
+
+def evaluate_retrieval(dataset: list[dict], retrieve_fn, ks: list[int]) -> dict:
+    """Average recall@k (doc-level), span-recall@k (chunk-level), and MRR over
+    the in-corpus questions, for each k in `ks`.
+
+    retrieve_fn: callable(query) -> list[RetrievedChunk], ranked, len >= max(ks).
     Questions marked expect_refusal are skipped (they have no expected source).
     """
-    recalls, rrs = [], []
+    recall = {k: [] for k in ks}
+    span = {k: [] for k in ks}
+    rrs = []
+    n = 0
     for item in dataset:
         if item.get("expect_refusal"):
             continue
-        retrieved = [rc.chunk.source for rc in retrieve_fn(item["question"])]
+        n += 1
+        hits = retrieve_fn(item["question"])
+        sources = [rc.chunk.source for rc in hits]
+        texts = [rc.chunk.text for rc in hits]
         expected = item["expected_sources"]
-        recalls.append(recall_at_k(retrieved, expected, k))
-        rrs.append(reciprocal_rank(retrieved, expected))
-    n = len(recalls)
+        rrs.append(reciprocal_rank(sources, expected))
+        for k in ks:
+            recall[k].append(recall_at_k(sources, expected, k))
+            if item.get("answer_span"):
+                span[k].append(1.0 if span_present(texts[:k], item["answer_span"]) else 0.0)
+
+    def avg(xs):
+        return sum(xs) / len(xs) if xs else 0.0
+
     return {
         "n": n,
-        "recall_at_k": sum(recalls) / n if n else 0.0,
-        "mrr": sum(rrs) / n if n else 0.0,
+        "recall": {k: avg(recall[k]) for k in ks},
+        "span_recall": {k: avg(span[k]) for k in ks},
+        "mrr": avg(rrs),
     }
 
 
@@ -92,7 +121,7 @@ def evaluate_answers(dataset: list[dict], answer_fn) -> dict:
 
 # --- scorecard entrypoint ---
 
-def _build_retrievers():
+def _build_retrievers(top_k: int):
     from rag.config import Settings
     from rag.embedder import SentenceTransformerEmbedder
     from rag.vector_store import ChromaVectorStore
@@ -102,28 +131,32 @@ def _build_retrievers():
     settings = Settings.from_env()
     embedder = SentenceTransformerEmbedder(settings.embedding_model)
     store = ChromaVectorStore(persist_dir=settings.chroma_dir)
-    dense = Retriever(embedder=embedder, store=store, top_k=settings.top_k)
+    dense = Retriever(embedder=embedder, store=store, top_k=top_k)
     keyword = KeywordIndex(store.all_chunks())
-    hybrid = HybridRetriever(dense=dense, keyword=keyword, top_k=settings.top_k)
-    return dense, keyword, hybrid, settings.top_k
+    hybrid = HybridRetriever(dense=dense, keyword=keyword, top_k=top_k)
+    return dense, keyword, hybrid
 
 
 def main() -> None:
     import os
+    ks = [1, 3, 5]
+    max_k = max(ks)
     dataset = load_dataset("eval/questions.json")
-    dense, keyword, hybrid, k = _build_retrievers()
+    dense, keyword, hybrid = _build_retrievers(top_k=max_k)
 
     modes = {
-        "dense": lambda q: dense.retrieve(q, k=k),
-        "sparse": lambda q: keyword.search(q, k),
+        "dense": lambda q: dense.retrieve(q, k=max_k),
+        "sparse": lambda q: keyword.search(q, max_k),
         "hybrid": lambda q: hybrid.retrieve(q),
     }
     in_corpus = sum(1 for d in dataset if not d.get("expect_refusal"))
-    print(f"Retrieval scorecard (k={k}, n={in_corpus} in-corpus questions)")
-    print(f"  {'mode':6s}  {'recall@k':>9s}  {'MRR':>6s}")
+    print(f"Retrieval scorecard (n={in_corpus} in-corpus questions)")
+    header = f"  {'mode':6s}  " + "  ".join(f"R@{k}" for k in ks) + "  span@3    MRR"
+    print(header)
     for name, fn in modes.items():
-        r = evaluate_retrieval(dataset, fn, k)
-        print(f"  {name:6s}  {r['recall_at_k']:>9.3f}  {r['mrr']:>6.3f}")
+        r = evaluate_retrieval(dataset, fn, ks)
+        recalls = "  ".join(f"{r['recall'][k]:.3f}" for k in ks)
+        print(f"  {name:6s}  {recalls}  {r['span_recall'][3]:>6.3f}  {r['mrr']:.3f}")
 
     if os.getenv("RUN_GROQ_LIVE") == "1":
         from rag.config import Settings
