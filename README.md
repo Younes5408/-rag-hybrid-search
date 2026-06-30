@@ -56,9 +56,39 @@ curl -X POST localhost:8000/query -H "content-type: application/json" \
   -d '{"question":"How many PTO days do employees get?"}'
 ```
 
+## Web UI (Phase 4)
+
+A minimal Angular app (in `frontend/`) for asking questions in the browser.
+
+```bash
+# terminal 1 — API (CORS is enabled for http://localhost:4200)
+uvicorn rag.api:app --reload
+
+# terminal 2 — Angular dev server
+cd frontend
+node node_modules/@angular/cli/bin/ng.js serve   # or: npx ng serve
+# open http://localhost:4200
+```
+
+The UI shows the answer, clickable source chips, and per-stage timings.
+
+> **Node note:** Angular CLI v19 is used because Node 24.14.x is just below the
+> latest CLI's required 24.15.0. On this setup `npm run`/`npx ng` may not resolve
+> the local binary — invoke it directly with
+> `node node_modules/@angular/cli/bin/ng.js <cmd>` (e.g. `build`, `serve`, `test`).
+
+## Observability (Phase 4)
+
+- `GET /metrics` exposes Prometheus metrics: HTTP request rate/latency plus custom
+  `rag_queries_total`, `rag_refusals_total`, and the `rag_retrieval_seconds` /
+  `rag_generation_seconds` stage histograms.
+- Every query emits one structured JSON log line with stage timings and the refused flag.
+
 ## Tests
 
 ```bash
-pytest                 # full offline suite (no API calls)
-RUN_GROQ_LIVE=1 pytest -m live   # the single real-Groq integration test
+pytest                 # full offline backend suite (no API calls)
+RUN_GROQ_LIVE=1 pytest -m live   # real-Groq integration tests (gated)
+
+cd frontend && node node_modules/@angular/cli/bin/ng.js test   # Angular tests (needs a browser)
 ```
