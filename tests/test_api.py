@@ -62,3 +62,29 @@ def test_query_rejects_empty_question():
     client = TestClient(app)
     resp = client.post("/query", json={"question": "  "})
     assert resp.status_code == 422
+
+
+def test_metrics_endpoint_exposes_rag_metrics(fake_generator):
+    service = _build_fake_service(fake_generator)
+    app.dependency_overrides[get_query_service] = lambda: service
+    client = TestClient(app)
+    client.post("/query", json={"question": "pto?"})
+    resp = client.get("/metrics")
+    app.dependency_overrides.clear()
+    assert resp.status_code == 200
+    assert "rag_queries_total" in resp.text
+
+
+def test_query_response_includes_timings(fake_generator):
+    service = _build_fake_service(fake_generator)
+    app.dependency_overrides[get_query_service] = lambda: service
+    client = TestClient(app)
+    body = client.post("/query", json={"question": "pto?"}).json()
+    app.dependency_overrides.clear()
+    assert "retrieval_ms" in body and "generation_ms" in body
+
+
+def test_cors_header_present():
+    client = TestClient(app)
+    resp = client.get("/health", headers={"Origin": "http://localhost:4200"})
+    assert resp.headers.get("access-control-allow-origin") == "http://localhost:4200"
