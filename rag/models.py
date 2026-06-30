@@ -20,3 +20,5 @@ class RetrievedChunk:
 class Answer:
     text: str
     sources: list[str] = field(default_factory=list)
+    retrieval_ms: float = 0.0
+    generation_ms: float = 0.0

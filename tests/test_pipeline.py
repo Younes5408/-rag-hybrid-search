@@ -28,3 +28,14 @@ def test_answer_includes_text_and_sources(fake_generator):
     answer = service.answer("pto?")
     assert "20 days" in answer.text
     assert answer.sources == ["hr.md"]  # FakeGenerator cites [1] -> hr.md
+
+
+def test_answer_has_timings_and_records_metric(fake_generator):
+    from prometheus_client import REGISTRY
+    before = REGISTRY.get_sample_value("rag_queries_total") or 0.0
+    service = _build_service(fake_generator)
+    answer = service.answer("pto?")
+    assert answer.retrieval_ms >= 0.0
+    assert answer.generation_ms >= 0.0
+    after = REGISTRY.get_sample_value("rag_queries_total") or 0.0
+    assert after == before + 1
