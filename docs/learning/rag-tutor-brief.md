@@ -70,8 +70,9 @@ I self-assessed honestly. Teach to these levels:
 
 - ✅ **Phase 0 + Phase 1 DONE** (working vertical slice: ingest → local embeddings → ChromaDB → dense retrieval → Groq answer with citations, behind FastAPI `/query`).
 - ✅ **Phase 2 DONE** (45 passing tests): BM25 `KeywordIndex` + Reciprocal Rank Fusion + `HybridRetriever` serving `/query`, plus a `dense vs sparse vs hybrid` comparison harness (`python -m rag.compare`). Also hardened: idempotent ingestion (upsert), and a `SearchRetriever` seam so the future Qdrant swap is drop-in. See `docs/PRODUCTION.md` for the honest gap list.
-- ▶️ **Phase 3 (next): evaluation harness** — recall@k, MRR, citation correctness.
-- ⬜ Phases 4–7 ahead (see roadmap).
+- ✅ **Phase 3 DONE** (53 passing tests): evaluation harness — recall@k / MRR retrieval scorecard across dense/sparse/hybrid (`python -m rag.evaluation`), plus heuristic answer eval (citation correctness + refusal) gated behind `RUN_GROQ_LIVE=1`. Note: on the tiny 5-doc corpus all modes score recall@4 = 1.0 / MRR ≈ 0.97 — the metrics are *saturated* because retrieval is easy here; the harness is what matters, and it will discriminate on a larger/harder corpus.
+- ▶️ **Phase 4 (next): Angular UI + observability** (structured logging, per-stage timing, Prometheus metrics).
+- ⬜ Phases 5–7 ahead (see roadmap).
 
 ---
 
