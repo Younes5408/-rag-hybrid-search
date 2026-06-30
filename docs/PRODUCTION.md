@@ -1,0 +1,128 @@
+# Production & Scaling Considerations
+
+This is a **learning-first** project, built as a correct, well-tested, well-seamed
+system — not a hardened production service. This document is honest about the gaps,
+why each is acceptable *now*, and where it gets addressed. Most fixes are
+**implementation swaps behind existing interfaces**, not rewrites — that is the whole
+point of the `Embedder` / `VectorStore` / `Generator` / `SearchRetriever` seams.
+
+Legend: 🟢 done · 🟡 partially mitigated · 🔴 known gap (with a plan).
+
+---
+
+## 1. Sparse (BM25) index is in-memory and per-process — 🔴 → Phase 6
+
+**Now:** `KeywordIndex` loads every chunk into RAM and tokenizes it at startup
+(`KeywordIndex(store.all_chunks())`).
+
+**Why it doesn't scale:**
+- With N API replicas in Kubernetes you get N full copies in memory; they can drift if
+  the corpus changes.
+- Doesn't fit when corpus > RAM; startup gets slow (rebuild on every boot).
+- Static: re-ingested docs aren't visible to running pods until restart.
+
+**Mitigation (Phase 6):** move sparse search server-side. **Qdrant** supports sparse
+vectors / native hybrid, so the in-memory `KeywordIndex` is replaced by a server query.
+Because retrieval sits behind the **`SearchRetriever`** seam, a `QdrantHybridRetriever`
+drops into `QueryService`/the API with **zero changes** to either.
+
+**Acceptable now:** the synthetic corpus is 10 chunks. In-memory BM25 is the right
+simple choice for learning the algorithm.
+
+## 2. ChromaDB file-mode is single-node — 🔴 → Phase 6
+
+**Now:** `ChromaVectorStore` uses a local `PersistentClient` (embedded DB on local disk).
+
+**Why it doesn't scale:** an embedded DB cannot be safely shared by multiple pods; no
+replication or backup. Multi-replica serving is impossible in this mode.
+
+**Mitigation (Phase 6):** swap to **Qdrant** as a networked server (its own Deployment +
+PersistentVolumeClaim). This is an implementation of the existing `VectorStore` Protocol.
+
+## 3. Embeddings run in-process on CPU — 🟡 → later (behind `Embedder` seam)
+
+**Now:** `SentenceTransformerEmbedder` loads the model into each process and runs CPU
+inference.
+
+**Why it matters at scale:** model memory multiplies per replica; CPU embedding is a
+latency bottleneck under load; **re-ingestion embedding the whole corpus should not run
+inside the API process.**
+
+**Mitigation:** query embedding (one short string) is cheap and fine in-process. Bulk
+embedding belongs in the ingestion job (already separate: `python -m rag.ingest`). A
+dedicated/remote embedding service is a future `Embedder` implementation — no other code
+changes.
+
+## 4. Ingestion idempotency — 🟢 done; incremental/delete — 🔴 later
+
+**Done:** ingestion is now **idempotent** — `ChromaVectorStore.add` uses `upsert`, so
+re-running `python -m rag.ingest` overwrites by id instead of erroring/duplicating.
+
+**Still a gap:** no "delete docs that were removed from the source," no incremental
+(changed-only) indexing, no content-hash dedup. At scale, ingestion should be its own
+scheduled pipeline with diff/delete semantics, fully decoupled from serving.
+
+## 5. LLM (Groq) resilience — 🔴 (deferred by choice)
+
+**Now:** `GroqGenerator` makes a single call. Phase 1 specifies returning a clear error
+(never a fabricated answer) on failure, but there is **no retry/backoff, no timeout, no
+provider fallback, no answer caching, no streaming.**
+
+**Why it matters:** the free tier *will* rate-limit (429) under any real load; Groq is the
+single biggest external-dependency risk.
+
+**Mitigation (deferred):** add timeout + retry-with-backoff inside `GroqGenerator` (behind
+the `Generator` seam — contained), then a provider fallback chain + caching. Deliberately
+not done yet to keep focus on retrieval; it's a small, contained add when needed.
+
+## 6. Retrieval quality is untuned — 🔴 → Phase 3 (eval first)
+
+**Now:** fixed-character chunking (splits mid-sentence); no reranking stage; `top_k`,
+`candidate_k`, and the RRF `k` constant are **unmeasured defaults**.
+
+**Why we don't "fix" it yet:** tuning without measurement is guessing — the opposite of
+production discipline. **Phase 3 (evaluation harness: recall@k, MRR, citation
+correctness)** is the prerequisite. After that: tune chunking, consider a cross-encoder
+reranker as the next quality lever.
+
+## 7. No observability — 🔴 → Phase 4
+
+**Now:** no structured logging, no per-stage latency, no metrics.
+
+**Mitigation (Phase 4):** structured JSON logging + per-stage timing (retrieval ms vs
+generation ms) + Prometheus metrics, with Grafana dashboards stood up during Phase 6.
+
+## 8. Cold start / readiness — 🟡 → Phase 6
+
+**Now:** pod startup loads the embedding model and builds the BM25 index → slow "ready."
+
+**Mitigation (Phase 6):** Kubernetes **readiness probes** so traffic isn't routed until
+the model/index are loaded; resource requests/limits sized for model + index memory.
+
+## 9. No access control / multi-tenancy — 🔴 (out of scope)
+
+**Now:** any user can retrieve any chunk. For *internal* docs this is a real concern
+(per-team/per-doc permissions).
+
+**Mitigation (future):** retrieval-time metadata filtering by the caller's allowed
+sources, plus the API-key auth from Phase 7. Out of scope for the learning corpus.
+
+---
+
+## Summary: gap → owning phase
+
+| # | Gap | Status | Where it's fixed |
+|---|-----|--------|------------------|
+| 1 | In-memory BM25 | 🔴 | Phase 6 (Qdrant sparse) |
+| 2 | Single-node Chroma | 🔴 | Phase 6 (Qdrant server) |
+| 3 | In-process CPU embeddings | 🟡 | later (`Embedder` swap) |
+| 4 | Ingestion idempotency / incremental | 🟢 / 🔴 | done / later pipeline |
+| 5 | LLM resilience | 🔴 | deferred (`Generator` swap) |
+| 6 | Retrieval quality tuning | 🔴 | Phase 3 (eval first) |
+| 7 | Observability | 🔴 | Phase 4 |
+| 8 | Cold start / readiness | 🟡 | Phase 6 (probes) |
+| 9 | Access control | 🔴 | future (+ Phase 7 auth) |
+
+**Design principle that makes all of this incremental:** every external concern sits
+behind an interface (`Embedder`, `VectorStore`, `Generator`, `SearchRetriever`). Hardening
+means swapping an implementation, not rewriting the pipeline.
