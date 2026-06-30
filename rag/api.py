@@ -1,5 +1,7 @@
 from functools import lru_cache
 from fastapi import FastAPI, Depends
+from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, field_validator
 
 from rag.config import Settings
@@ -9,8 +11,17 @@ from rag.keyword_index import KeywordIndex
 from rag.embedder import SentenceTransformerEmbedder
 from rag.vector_store import ChromaVectorStore
 from rag.generator import GroqGenerator
+from rag.logging_config import setup_logging
 
 app = FastAPI(title="RAG Hybrid Search")
+setup_logging()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:4200"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+Instrumentator().instrument(app).expose(app)  # adds GET /metrics
 
 
 class QueryRequest(BaseModel):
@@ -27,6 +38,8 @@ class QueryRequest(BaseModel):
 class QueryResponse(BaseModel):
     answer: str
     sources: list[str]
+    retrieval_ms: float
+    generation_ms: float
 
 
 @lru_cache
@@ -50,4 +63,6 @@ def health() -> dict:
 def query(req: QueryRequest,
           service: QueryService = Depends(get_query_service)) -> QueryResponse:
     answer = service.answer(req.question)
-    return QueryResponse(answer=answer.text, sources=answer.sources)
+    return QueryResponse(answer=answer.text, sources=answer.sources,
+                         retrieval_ms=answer.retrieval_ms,
+                         generation_ms=answer.generation_ms)
