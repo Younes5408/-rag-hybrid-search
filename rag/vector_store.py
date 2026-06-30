@@ -5,9 +5,13 @@ from rag.models import Chunk, RetrievedChunk
 
 class VectorStore(Protocol):
     def add(self, chunks: list[Chunk], embeddings: list[list[float]]) -> None:
+        """Add or update chunks by id (idempotent: re-adding an id overwrites)."""
         ...
 
     def query(self, embedding: list[float], k: int) -> list[RetrievedChunk]:
+        ...
+
+    def all_chunks(self) -> list[Chunk]:
         ...
 
 
@@ -26,8 +30,16 @@ class InMemoryVectorStore:
         self._embeddings: list[list[float]] = []
 
     def add(self, chunks: list[Chunk], embeddings: list[list[float]]) -> None:
-        self._chunks.extend(chunks)
-        self._embeddings.extend(embeddings)
+        # upsert by id: re-adding an existing id replaces it (idempotent ingest)
+        for chunk, embedding in zip(chunks, embeddings):
+            for i, existing in enumerate(self._chunks):
+                if existing.id == chunk.id:
+                    self._chunks[i] = chunk
+                    self._embeddings[i] = embedding
+                    break
+            else:
+                self._chunks.append(chunk)
+                self._embeddings.append(embedding)
 
     def query(self, embedding: list[float], k: int) -> list[RetrievedChunk]:
         scored = [
@@ -36,6 +48,9 @@ class InMemoryVectorStore:
         ]
         scored.sort(key=lambda rc: rc.score, reverse=True)
         return scored[:k]
+
+    def all_chunks(self) -> list[Chunk]:
+        return list(self._chunks)
 
 
 class ChromaVectorStore:
@@ -46,7 +61,9 @@ class ChromaVectorStore:
             name=collection, metadata={"hnsw:space": "cosine"})
 
     def add(self, chunks: list[Chunk], embeddings: list[list[float]]) -> None:
-        self._collection.add(
+        # upsert (not add) so re-ingesting the same ids overwrites instead of
+        # erroring/duplicating — makes ingestion idempotent.
+        self._collection.upsert(
             ids=[c.id for c in chunks],
             embeddings=embeddings,
             documents=[c.text for c in chunks],
@@ -66,4 +83,12 @@ class ChromaVectorStore:
                           title=meta["title"], chunk_index=meta["chunk_index"])
             # chroma returns cosine distance; convert to similarity score
             out.append(RetrievedChunk(chunk=chunk, score=1.0 - dist))
+        return out
+
+    def all_chunks(self) -> list[Chunk]:
+        res = self._collection.get()
+        out: list[Chunk] = []
+        for cid, doc, meta in zip(res["ids"], res["documents"], res["metadatas"]):
+            out.append(Chunk(id=cid, text=doc, source=meta["source"],
+                             title=meta["title"], chunk_index=meta["chunk_index"]))
         return out
