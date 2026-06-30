@@ -10,6 +10,12 @@ def test_tokenize_lowercases_and_splits_on_nonalnum():
     assert tokenize("Hello, World! SEV1-alert") == ["hello", "world", "sev1", "alert"]
 
 
+def test_tokenize_stems_morphological_variants():
+    # singular/plural and verb forms collapse so BM25 matches them
+    assert tokenize("password") == tokenize("passwords")
+    assert tokenize("device") == tokenize("devices")
+
+
 def test_search_ranks_exact_keyword_match_first():
     chunks = [
         _chunk("pto", "Employees accrue 20 days of paid time off per year."),
