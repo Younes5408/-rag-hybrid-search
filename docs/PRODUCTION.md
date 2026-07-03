@@ -89,12 +89,11 @@ constant remain reasonable-but-unswept defaults. The metrics are also near-ceili
 this clean synthetic corpus — a larger/noisier real corpus would stress them more.
 The harness is in place to tune any of these with data rather than guesses.
 
-## 7. No observability — 🔴 → Phase 4
+## 7. Observability — 🟢 done (Phase 4)
 
-**Now:** no structured logging, no per-stage latency, no metrics.
-
-**Mitigation (Phase 4):** structured JSON logging + per-stage timing (retrieval ms vs
-generation ms) + Prometheus metrics, with Grafana dashboards stood up during Phase 6.
+**Now (delivered in Phase 4):** structured JSON logging, per-stage timing (retrieval ms
+vs generation ms), and Prometheus `/metrics`. Grafana dashboards get stood up during
+Phase 6 when there's a cluster to scrape from.
 
 ## 8. Cold start / readiness — 🟡 → Phase 6
 
@@ -111,6 +110,19 @@ the model/index are loaded; resource requests/limits sized for model + index mem
 **Mitigation (future):** retrieval-time metadata filtering by the caller's allowed
 sources, plus the API-key auth from Phase 7. Out of scope for the learning corpus.
 
+## 10. Packaging / reproducible deploys — 🟢 done (Phase 5)
+
+**Now (delivered in Phase 5):** multi-stage Docker images for API and frontend;
+`docker compose up` runs the whole stack — a one-shot `ingest` service builds the
+Chroma index into a named volume (the compose analogue of a k8s init-container/Job),
+`api` starts only after ingest succeeds (healthcheck-gated), nginx serves the Angular
+UI and reverse-proxies `/api/*` so the browser sees a single origin (no CORS).
+The embedding model is **baked into the image** (CPU-only torch) — right for a ~90 MB
+model; Phase 6 contrasts this with the runtime model-cache pattern big pipelines use.
+
+**Remaining:** no image registry/CI, no TLS — not needed for a local learning stack;
+k8s manifests are Phase 6.
+
 ---
 
 ## Summary: gap → owning phase
@@ -123,9 +135,10 @@ sources, plus the API-key auth from Phase 7. Out of scope for the learning corpu
 | 4 | Ingestion idempotency / incremental | 🟢 / 🔴 | done / later pipeline |
 | 5 | LLM resilience | 🔴 | deferred (`Generator` swap) |
 | 6 | Retrieval quality tuning | 🔴 | Phase 3 (eval first) |
-| 7 | Observability | 🔴 | Phase 4 |
+| 7 | Observability | 🟢 | Phase 4 (done) |
 | 8 | Cold start / readiness | 🟡 | Phase 6 (probes) |
 | 9 | Access control | 🔴 | future (+ Phase 7 auth) |
+| 10 | Packaging / reproducible deploys | 🟢 | Phase 5 (Docker, done) |
 
 **Design principle that makes all of this incremental:** every external concern sits
 behind an interface (`Embedder`, `VectorStore`, `Generator`, `SearchRetriever`). Hardening

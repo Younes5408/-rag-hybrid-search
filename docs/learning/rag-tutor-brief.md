@@ -72,8 +72,23 @@ I self-assessed honestly. Teach to these levels:
 - ✅ **Phase 2 DONE** (45 passing tests): BM25 `KeywordIndex` + Reciprocal Rank Fusion + `HybridRetriever` serving `/query`, plus a `dense vs sparse vs hybrid` comparison harness (`python -m rag.compare`). Also hardened: idempotent ingestion (upsert), and a `SearchRetriever` seam so the future Qdrant swap is drop-in. See `docs/PRODUCTION.md` for the honest gap list.
 - ✅ **Phase 3 + 3.5 DONE** (56 passing tests): evaluation harness (recall@k / MRR / chunk-level span recall scorecard across dense/sparse/hybrid via `python -m rag.evaluation`; heuristic answer eval gated behind `RUN_GROQ_LIVE=1`). Corpus hardened to **17 docs in overlapping clusters** + **40 labeled questions** so retrieval must discriminate. Eval-driven loop in action: the scorecard exposed hybrid trailing dense by one question (BM25 matched `password` ≠ `passwords`), we added **stemming** to the tokenizer, and hybrid is now strictly best (R@1 1.0, MRR 1.0, R@3 1.0 all modes). Bar met.
 - ✅ **Phase 4 DONE** (64 backend tests): observability — structured JSON logging, per-stage timing (retrieval vs generation), Prometheus `/metrics` (`rag_queries_total`, `rag_refusals_total`, stage histograms), CORS, timings returned from `/query`. Plus a minimal **Angular v19** search UI in `frontend/` (standalone component + HttpClient service, shows answer + source chips + timings) that builds cleanly. Only the live browser run is left to you (needs your Groq key + both servers). Note: Angular CLI v19 used because Node 24.14.x is below the latest CLI's 24.15 requirement; invoke the CLI as `node node_modules/@angular/cli/bin/ng.js <cmd>`.
-- ▶️ **Phase 5 (next): Dockerize** API + frontend (multi-stage builds, docker-compose).
-- ⬜ Phases 6–7 ahead (Kubernetes + Qdrant + Prometheus/Grafana; auth).
+- ✅ **Phase 5 DONE: Dockerized.** Multi-stage images for both halves: backend
+  (`python:3.14-slim`, **CPU-only torch** via the pytorch CPU wheel index — the default
+  index pulls 5+ GB of CUDA wheels — with `all-MiniLM-L6-v2` **baked into the image**,
+  the right call for a ~90 MB model; big pipelines instead pull models at runtime into a
+  cache/PVC, which is a deliberate Phase 6 lesson) and frontend (`node:22-alpine` build →
+  `nginx:alpine` serve). `docker compose up` runs the stack: a **one-shot `ingest`
+  service** builds the Chroma index into a named volume then exits (the compose analogue
+  of a k8s init-container/Job), `api` starts only after ingest succeeds and healthchecks
+  `/health`, and **nginx reverse-proxies `/api/*` → api:8000** so the browser sees one
+  origin (no CORS; mirrors a k8s Ingress). Angular now calls a relative `/api/query`;
+  `ng serve` uses `proxy.conf.json` for dev parity. UI at `http://localhost:8080`.
+  Gotcha learned: nginx resolves `proxy_pass` hostnames at startup, so the web container
+  only runs where `api` resolves (fine in compose).
+- ▶️ **Phase 6 (next): Kubernetes** — local kind/minikube, Chroma→Qdrant swap behind the
+  `VectorStore`/`SearchRetriever` seams, ConfigMaps/Secrets, probes, PVCs (incl. the
+  runtime model-cache pattern), Prometheus+Grafana scraping `/metrics`.
+- ⬜ Phase 7 ahead (API-key auth).
 
 ---
 
