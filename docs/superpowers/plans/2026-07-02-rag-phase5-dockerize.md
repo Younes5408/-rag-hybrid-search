@@ -207,6 +207,8 @@ services:
     image: rag-backend:latest
     command: ["python", "-m", "rag.ingest"]
     env_file: [.env]
+    environment:
+      HF_HUB_OFFLINE: "1"   # model is baked into the image; skip HF freshness checks (minutes of retries when egress is blocked)
     volumes:
       - chroma_data:/app/.chroma
     restart: "no"
@@ -218,6 +220,8 @@ services:
       ingest:
         condition: service_completed_successfully
     env_file: [.env]
+    environment:
+      HF_HUB_OFFLINE: "1"   # model is baked into the image; skip HF freshness checks
     volumes:
       - chroma_data:/app/.chroma
     # ports:
