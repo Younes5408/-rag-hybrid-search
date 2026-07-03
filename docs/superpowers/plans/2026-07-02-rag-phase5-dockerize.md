@@ -393,15 +393,22 @@ Expected: `ng build` succeeds (Application bundle generation complete), final `n
 
 - [ ] **Step 9: Smoke-test that nginx serves the app and config is valid**
 
-Run:
+nginx resolves the `proxy_pass http://api:8000/` hostname at startup, so the container
+cannot run standalone — give it a throwaway network where the name `api` resolves
+(the dummy doesn't need to listen; DNS resolution is all nginx needs to boot):
+
 ```bash
-docker run --rm -d --name rag-fe-test -p 8081:80 rag-frontend:latest
+docker network create rag-fe-smoke
+docker run --rm -d --name dummy-api --network rag-fe-smoke --network-alias api alpine sleep 60
+docker run --rm -d --name rag-fe-test --network rag-fe-smoke -p 8081:80 rag-frontend:latest
 sleep 2
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8081/
 docker exec rag-fe-test nginx -t
-docker rm -f rag-fe-test
+docker rm -f rag-fe-test dummy-api
+docker network rm rag-fe-smoke
 ```
 Expected: HTTP `200` for `/`, and `nginx -t` prints `syntax is ok` / `test is successful`.
+(The real `/api/` proxy path is exercised end-to-end in Task 4.)
 
 - [ ] **Step 10: Confirm backend tests still green (frontend edit shouldn't touch them)**
 
