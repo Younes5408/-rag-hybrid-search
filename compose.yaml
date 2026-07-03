@@ -13,6 +13,8 @@ services:
       HF_HUB_OFFLINE: "1"   # model is baked into the image; skip HF freshness checks (minutes of retries when egress is blocked)
     volumes:
       - chroma_data:/app/.chroma
+    healthcheck:
+      disable: true   # image healthcheck probes :8000; meaningless for this one-shot job
     restart: "no"
 
   # FastAPI backend; starts only after ingest completes successfully
