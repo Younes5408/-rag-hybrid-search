@@ -11,8 +11,8 @@ export interface QueryResponse {
 
 @Injectable({ providedIn: 'root' })
 export class RagService {
-  // CORS is enabled on the API for http://localhost:4200 (see rag/api.py)
-  private readonly apiUrl = 'http://localhost:8000/query';
+  // Single-origin: nginx proxies /api/* -> backend in Docker; ng serve proxies via proxy.conf.json in dev.
+  private readonly apiUrl = '/api/query';
 
   constructor(private http: HttpClient) {}
 
