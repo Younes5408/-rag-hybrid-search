@@ -15,6 +15,7 @@
   `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`. Never push unless asked.
 - **Native Write/Edit** for all files. No new app logic — this phase is infra + a one-line frontend URL change; "tests" here are build/run smoke checks with exact expected output.
 - **Backend image base:** `python:3.14-slim` (matches the proven host interpreter) — **unless Task 0 proves cp314 wheels are unavailable**, in which case fall back to `python:3.12-slim` everywhere and record the deviation.
+- **CPU-only torch** in the backend image: every `pip install -r requirements.txt` in a Dockerfile MUST use `--extra-index-url https://download.pytorch.org/whl/cpu` (Task 0 found the default index pulls the CUDA build — 5+ GB of nvidia/triton wheels — for a CPU-only workload).
 - **Embedding model baked into the backend image** (`all-MiniLM-L6-v2`); no runtime model download. **Web is the only service that publishes a port** (`8080:80`); `api` stays internal.
 - **Do NOT touch** `docs/vault/` (user's Obsidian vault) — exclude it from build context.
 
@@ -124,7 +125,8 @@ RUN apt-get update \
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# CPU-only torch: without the extra index, pip pulls the CUDA build (~5+ GB of nvidia/triton wheels)
+RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
 # bake all-MiniLM-L6-v2 into /opt/hf-cache so runtime never downloads
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
 
