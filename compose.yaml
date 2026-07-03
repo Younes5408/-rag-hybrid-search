@@ -30,5 +30,18 @@ services:
     #   - "8000:8000"   # uncomment for direct API / Swagger (/docs) debugging
     restart: unless-stopped
 
+  # nginx: serves the Angular build and reverse-proxies /api/* to the backend
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: rag-frontend:latest
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
 volumes:
   chroma_data:
