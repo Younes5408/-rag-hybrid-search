@@ -1,0 +1,34 @@
+name: rag-hybrid-search
+
+services:
+  # one-shot: build the Chroma index into the shared volume, then exit
+  ingest:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: rag-backend:latest
+    command: ["python", "-m", "rag.ingest"]
+    env_file: [.env]
+    environment:
+      HF_HUB_OFFLINE: "1"   # model is baked into the image; skip HF freshness checks (minutes of retries when egress is blocked)
+    volumes:
+      - chroma_data:/app/.chroma
+    restart: "no"
+
+  # FastAPI backend; starts only after ingest completes successfully
+  api:
+    image: rag-backend:latest
+    depends_on:
+      ingest:
+        condition: service_completed_successfully
+    env_file: [.env]
+    environment:
+      HF_HUB_OFFLINE: "1"   # model is baked into the image; skip HF freshness checks
+    volumes:
+      - chroma_data:/app/.chroma
+    # ports:
+    #   - "8000:8000"   # uncomment for direct API / Swagger (/docs) debugging
+    restart: unless-stopped
+
+volumes:
+  chroma_data:
