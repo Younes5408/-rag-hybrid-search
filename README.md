@@ -4,6 +4,24 @@ A learning-first, production-style Retrieval-Augmented Generation system. Phase 
 delivers a working vertical slice: ingest markdown docs, embed locally, store in
 ChromaDB, retrieve top-k chunks, and generate a grounded, cited answer via Groq.
 
+## Run with Docker (Phase 5)
+
+Prerequisites: Docker + Docker Compose, and a `.env` with a real `GROQ_API_KEY`
+(copy `.env.example`).
+
+```bash
+docker compose up --build        # builds images, ingests the corpus, starts the stack
+# open http://localhost:8080
+```
+
+- The `ingest` service builds the Chroma index into the `chroma_data` volume, then exits.
+- `api` (FastAPI) starts once ingestion completes and is reachable only inside the compose
+  network. `web` (nginx) serves the Angular UI and proxies `/api/*` to the backend.
+- Re-ingest after changing docs: `docker compose run --rm ingest`.
+- Debug the API directly: uncomment the `8000:8000` port under `api` in `compose.yaml`,
+  then browse `http://localhost:8000/docs`.
+- Stop: `docker compose down` (add `-v` to also drop the indexed data).
+
 ## Setup
 
 ```bash
@@ -69,6 +87,10 @@ cd frontend
 node node_modules/@angular/cli/bin/ng.js serve   # or: npx ng serve
 # open http://localhost:4200
 ```
+
+The app calls the relative URL `/api/query`; in dev, `ng serve` proxies `/api/*`
+to `http://localhost:8000` via `proxy.conf.json` (mirroring the nginx proxy used
+in Docker).
 
 The UI shows the answer, clickable source chips, and per-stage timings.
 
