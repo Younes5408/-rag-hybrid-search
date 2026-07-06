@@ -1,0 +1,44 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rag-ingest
+  namespace: rag
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app: rag-ingest
+    spec:
+      restartPolicy: Never
+      securityContext:
+        fsGroup: 1000            # hostpath PVCs arrive root-owned; appuser is uid/gid 1000
+      containers:
+        - name: ingest
+          image: rag-backend:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "rag.ingest"]
+          envFrom:
+            - configMapRef:
+                name: rag-config
+            - secretRef:
+                name: rag-secrets
+          env:
+            # THE MODEL-CACHE LESSON: unlike the api (baked model + HF_HUB_OFFLINE=1),
+            # the Job downloads the model at runtime into a PVC-backed HF cache —
+            # the pattern big pipelines use for models too large to bake into images.
+            # First run downloads (~90 MB); re-runs hit the cache (see verification).
+            - name: HF_HOME
+              value: /models
+          volumeMounts:
+            - name: chroma-data
+              mountPath: /app/.chroma
+            - name: model-cache
+              mountPath: /models
+      volumes:
+        - name: chroma-data
+          persistentVolumeClaim:
+            claimName: chroma-data
+        - name: model-cache
+          persistentVolumeClaim:
+            claimName: model-cache
