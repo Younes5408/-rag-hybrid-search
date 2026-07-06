@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rag-config
+  namespace: rag
+data:
+  GROQ_MODEL: "llama-3.1-8b-instant"
+  EMBEDDING_MODEL: "all-MiniLM-L6-v2"
+  CHROMA_DIR: ".chroma"          # relative to WORKDIR /app -> the chroma-data PVC mount
+  DOCS_DIR: "docs/company"       # baked into the image
+  CHUNK_SIZE: "600"
+  CHUNK_OVERLAP: "100"
+  TOP_K: "4"
