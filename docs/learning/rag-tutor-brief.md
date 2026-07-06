@@ -85,9 +85,24 @@ I self-assessed honestly. Teach to these levels:
   `ng serve` uses `proxy.conf.json` for dev parity. UI at `http://localhost:8080`.
   Gotcha learned: nginx resolves `proxy_pass` hostnames at startup, so the web container
   only runs where `api` resolves (fine in compose).
-- ▶️ **Phase 6 (next): Kubernetes** — local kind/minikube, Chroma→Qdrant swap behind the
-  `VectorStore`/`SearchRetriever` seams, ConfigMaps/Secrets, probes, PVCs (incl. the
-  runtime model-cache pattern), Prometheus+Grafana scraping `/metrics`.
+- ✅ **Phase 6a DONE: stack on Kubernetes** (Docker Desktop's built-in cluster, v1.34;
+  Phase 6 split into 6a→6b→6c). Objects learned, all in `k8s/` as plain YAML: Namespace,
+  ConfigMap + imperative Secret (from `.env`, never committed), two PVCs (**gotcha:
+  hostpath PVCs arrive root-owned — `fsGroup: 1000` required for the non-root image
+  user**), the ingest one-shot as a **Job** demonstrating the **runtime model-cache
+  pattern** (`HF_HOME` on a PVC; re-run verified 0 downloads, 36s) while the api keeps
+  the baked model — both patterns side by side; api **Deployment** with an
+  **initContainer** index gate (k8s's `depends_on`), **readiness vs liveness probes**
+  (readiness gates traffic during the ~25s model+BM25 load; liveness restarts a wedged
+  process), `replicas: 1` documented as the embedded-Chroma/BM25 constraint (gaps
+  #1/#2); **Ingress** (ingress-nginx v1.13.3) routing `/`→web and `/api(/|$)(.*)`→api
+  with `rewrite-target: /$2`. **Naming gotcha:** the api Service is named `api` (not
+  `rag-api`) because the web image's nginx boot-resolves that upstream name.
+  Self-healing demo ran: pod deleted → auto-recreated → healthy in ~50s.
+- ▶️ **Phase 6b (next): Qdrant swap** — `QdrantVectorStore`/`QdrantHybridRetriever`
+  behind the existing seams (server-side sparse too), StatefulSet+PVC, retire in-memory
+  BM25 → closes PRODUCTION.md gaps #1/#2, unlocks api replicas>1. Then **6c**:
+  Prometheus+Grafana scraping `/metrics`.
 - ⬜ Phase 7 ahead (API-key auth).
 
 ---

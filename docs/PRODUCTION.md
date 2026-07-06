@@ -95,12 +95,12 @@ The harness is in place to tune any of these with data rather than guesses.
 vs generation ms), and Prometheus `/metrics`. Grafana dashboards get stood up during
 Phase 6 when there's a cluster to scrape from.
 
-## 8. Cold start / readiness — 🟡 → Phase 6
+## 8. Cold start / readiness — 🟢 done (Phase 6a)
 
-**Now:** pod startup loads the embedding model and builds the BM25 index → slow "ready."
-
-**Mitigation (Phase 6):** Kubernetes **readiness probes** so traffic isn't routed until
-the model/index are loaded; resource requests/limits sized for model + index memory.
+**Now (delivered in Phase 6a):** Kubernetes readiness probe on `/health` gates traffic
+until the model and BM25 index are loaded (liveness probe restarts a wedged process);
+an initContainer holds the api until the ingest Job has produced the index. Basic
+resource requests/limits are set (not yet load-benchmarked).
 
 ## 9. No access control / multi-tenancy — 🔴 (out of scope)
 
@@ -136,7 +136,7 @@ k8s manifests are Phase 6.
 | 5 | LLM resilience | 🔴 | deferred (`Generator` swap) |
 | 6 | Retrieval quality tuning | 🔴 | Phase 3 (eval first) |
 | 7 | Observability | 🟢 | Phase 4 (done) |
-| 8 | Cold start / readiness | 🟡 | Phase 6 (probes) |
+| 8 | Cold start / readiness | 🟢 | Phase 6a (probes, done) |
 | 9 | Access control | 🔴 | future (+ Phase 7 auth) |
 | 10 | Packaging / reproducible deploys | 🟢 | Phase 5 (Docker, done) |
 

@@ -22,6 +22,38 @@ docker compose up --build        # builds images, ingests the corpus, starts the
   then browse `http://localhost:8000/docs`.
 - Stop: `docker compose down` (add `-v` to also drop the indexed data).
 
+## Run on Kubernetes (Phase 6a)
+
+Prerequisites: Docker Desktop with Kubernetes enabled (context `docker-desktop`),
+the Phase 5 images built locally (`docker compose build`), and a `.env`.
+
+```bash
+# one-time: ingress controller
+kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.13.3/deploy/static/provider/cloud/deploy.yaml
+kubectl wait -n ingress-nginx --for=condition=ready pod -l app.kubernetes.io/component=controller --timeout=180s
+
+# secrets (never committed): imports .env into the cluster
+kubectl create secret generic rag-secrets -n rag --from-env-file=.env
+
+kubectl apply -f k8s/          # namespace, config, PVCs, Job, api, web, ingress
+kubectl wait -n rag --for=condition=complete job/rag-ingest --timeout=300s
+kubectl rollout status deployment/rag-api -n rag
+# open http://localhost/
+```
+
+- The ingest **Job** writes the Chroma index to the `chroma-data` PVC and demonstrates
+  the runtime **model-cache pattern** (`HF_HOME` on a PVC — re-runs skip the download).
+  The api keeps the baked model — both patterns side by side.
+- `rag-api` runs **replicas: 1** by design: embedded Chroma + in-memory BM25 (see
+  `docs/PRODUCTION.md` #1/#2). Phase 6b (Qdrant) lifts this.
+- Note: the secret command needs the `rag` namespace to exist; on a fresh cluster run
+  `kubectl apply -f k8s/00-namespace.yaml` first (or `kubectl apply -f k8s/` once, then
+  create the secret and delete/re-apply the failed Job).
+- Re-ingest: `kubectl delete job rag-ingest -n rag && kubectl apply -f k8s/03-ingest-job.yaml`.
+- Updated the Groq key in `.env`? Refresh the cluster copy:
+  `kubectl delete secret rag-secrets -n rag && kubectl create secret generic rag-secrets -n rag --from-env-file=.env && kubectl rollout restart deployment/rag-api -n rag`.
+- Teardown: `kubectl delete ns rag` (the ingress-nginx namespace too, to remove the controller).
+
 ## Setup
 
 ```bash
