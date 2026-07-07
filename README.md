@@ -108,7 +108,7 @@ curl -X POST localhost:8000/query -H "content-type: application/json" \
 
 ## Web UI (Phase 4)
 
-A minimal Angular app (in `frontend/`) for asking questions in the browser.
+A dark, Linear-style Angular app (in `frontend/`) for asking questions in the browser.
 
 ```bash
 # terminal 1 — API (CORS is enabled for http://localhost:4200)
@@ -124,7 +124,10 @@ The app calls the relative URL `/api/query`; in dev, `ng serve` proxies `/api/*`
 to `http://localhost:8000` via `proxy.conf.json` (mirroring the nginx proxy used
 in Docker).
 
-The UI shows the answer, clickable source chips, and per-stage timings.
+The UI has **Search · History · Stats** tabs. Search shows the answer, source chips
+(refusals flagged), and per-stage timings; History and Stats are kept client-side in
+`localStorage` (last 50 queries, average timings, refusal rate) — no backend changes.
+A `/` shortcut focuses the search box.
 
 > **Node note:** Angular CLI v19 is used because Node 24.14.x is just below the
 > latest CLI's required 24.15.0. On this setup `npm run`/`npx ng` may not resolve

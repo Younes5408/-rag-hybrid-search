@@ -99,6 +99,13 @@ I self-assessed honestly. Teach to these levels:
   with `rewrite-target: /$2`. **Naming gotcha:** the api Service is named `api` (not
   `rag-api`) because the web image's nginx boot-resolves that upstream name.
   Self-healing demo ran: pod deleted → auto-recreated → healthy in ~50s.
+- ✅ **UI dark redesign DONE** (frontend-only, backend untouched): the Angular app is now a
+  dark Linear-style product with **Search · History · Stats** tab routing (standalone
+  components + `provideRouter`). A root-injected `HistoryService` persists the last 50
+  queries to `localStorage` and derives session stats (avg timings, refusal rate); Search
+  records each answer, History re-opens a stored entry, Stats renders four cards + two-click
+  clear. Angular lessons: routing/`router-outlet`, standalone components, root-injected
+  services, `localStorage` with silent degrade. 20 Karma specs green.
 - ▶️ **Phase 6b (next): Qdrant swap** — `QdrantVectorStore`/`QdrantHybridRetriever`
   behind the existing seams (server-side sparse too), StatefulSet+PVC, retire in-memory
   BM25 → closes PRODUCTION.md gaps #1/#2, unlocks api replicas>1. Then **6c**:
