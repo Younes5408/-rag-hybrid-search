@@ -1,13 +1,13 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { AppComponent } from './app.component';
+import { routes } from './app.routes';
 
-describe('AppComponent', () => {
+describe('AppComponent (shell)', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [AppComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter(routes)],
     }).compileComponents();
   });
 
@@ -16,19 +16,12 @@ describe('AppComponent', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('should render the search heading', () => {
+  it('renders the brand and the three tabs', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Internal Docs Search');
-  });
-
-  it('does not query when the question is blank', () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    const app = fixture.componentInstance;
-    app.question = '   ';
-    app.ask();
-    expect(app.loading).toBe(false);
-    expect(app.result).toBeUndefined();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.brand')?.textContent).toContain('Internal Docs Search');
+    const tabs = Array.from(el.querySelectorAll('.tabs a')).map((a) => a.textContent?.trim());
+    expect(tabs).toEqual(['Search', 'History', 'Stats']);
   });
 });
