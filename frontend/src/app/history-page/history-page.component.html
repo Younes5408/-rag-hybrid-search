@@ -1,0 +1,11 @@
+<p class="label">History — click any entry to re-open it</p>
+
+<p class="empty" *ngIf="!history.list().length">No questions yet — ask something on the Search tab.</p>
+
+<button class="card entry" *ngFor="let e of history.list()" (click)="open(e)" type="button">
+  <span class="question">{{ e.question }}</span>
+  <span class="meta">
+    <span class="refused" *ngIf="history.isRefusal(e)">refused</span>
+    {{ e.sources.join(', ') || 'no sources' }} · {{ timeAgo(e.timestamp) }}
+  </span>
+</button>

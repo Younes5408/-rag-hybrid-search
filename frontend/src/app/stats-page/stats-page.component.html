@@ -1,0 +1,24 @@
+<p class="label">Stats — computed from your session history</p>
+
+<div class="stats-grid">
+  <div class="card stat">
+    <div class="stat-value">{{ history.stats().total }}</div>
+    <div class="stat-label">queries</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-value">{{ history.stats().avgRetrievalMs }}<span class="unit"> ms</span></div>
+    <div class="stat-label">avg retrieval</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-value">{{ history.stats().avgGenerationMs }}<span class="unit"> ms</span></div>
+    <div class="stat-label">avg generation</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-value">{{ history.stats().refusalRate }}<span class="unit">%</span></div>
+    <div class="stat-label">refusals</div>
+  </div>
+</div>
+
+<button class="clear-btn" type="button" (click)="clear()" *ngIf="history.stats().total">
+  {{ clearArmed ? 'Click again to confirm' : 'Clear history' }}
+</button>
