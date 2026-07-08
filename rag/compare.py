@@ -15,14 +15,14 @@ def compare_modes(query: str, dense: Retriever, keyword: KeywordIndex,
 def main() -> None:
     from rag.config import Settings
     from rag.embedder import SentenceTransformerEmbedder
-    from rag.vector_store import ChromaVectorStore
+    from rag.factory import make_store, make_hybrid_retriever
+    from rag.retriever import Retriever
 
     settings = Settings.from_env()
     embedder = SentenceTransformerEmbedder(settings.embedding_model)
-    store = ChromaVectorStore(persist_dir=settings.chroma_dir)
+    store = make_store(settings)
+    hybrid = make_hybrid_retriever(settings, embedder, store)
     dense = Retriever(embedder=embedder, store=store, top_k=settings.top_k)
-    keyword = KeywordIndex(store.all_chunks())
-    hybrid = HybridRetriever(dense=dense, keyword=keyword, top_k=settings.top_k)
 
     questions = [
         "How many PTO days do employees get?",
@@ -32,10 +32,9 @@ def main() -> None:
         "What is the meal allowance when traveling internationally?",
     ]
     for q in questions:
-        modes = compare_modes(q, dense, keyword, hybrid, k=settings.top_k)
         print(f"\nQ: {q}")
-        for mode in ("dense", "sparse", "hybrid"):
-            print(f"  {mode:6s}: {modes[mode]}")
+        print(f"  dense : {[rc.chunk.source for rc in dense.retrieve(q, k=settings.top_k)]}")
+        print(f"  hybrid: {[rc.chunk.source for rc in hybrid.retrieve(q)]}")
 
 
 if __name__ == "__main__":

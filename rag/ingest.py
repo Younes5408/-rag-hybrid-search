@@ -19,14 +19,15 @@ def ingest_documents(docs_dir: str, chunker: Chunker, embedder: Embedder,
 def main() -> None:
     from rag.config import Settings
     from rag.embedder import SentenceTransformerEmbedder
-    from rag.vector_store import ChromaVectorStore
+    from rag.factory import make_store
 
     settings = Settings.from_env()
     chunker = Chunker(settings.chunk_size, settings.chunk_overlap)
     embedder = SentenceTransformerEmbedder(settings.embedding_model)
-    store = ChromaVectorStore(persist_dir=settings.chroma_dir)
+    store = make_store(settings)
     count = ingest_documents(settings.docs_dir, chunker, embedder, store)
-    print(f"Ingested {count} chunks from {settings.docs_dir} into {settings.chroma_dir}")
+    dest = settings.qdrant_url if settings.retrieval_backend == "qdrant" else settings.chroma_dir
+    print(f"Ingested {count} chunks from {settings.docs_dir} into {dest}")
 
 
 if __name__ == "__main__":

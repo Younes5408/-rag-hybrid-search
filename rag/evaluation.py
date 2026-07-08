@@ -124,17 +124,15 @@ def evaluate_answers(dataset: list[dict], answer_fn) -> dict:
 def _build_retrievers(top_k: int):
     from rag.config import Settings
     from rag.embedder import SentenceTransformerEmbedder
-    from rag.vector_store import ChromaVectorStore
-    from rag.retriever import Retriever, HybridRetriever
-    from rag.keyword_index import KeywordIndex
+    from rag.factory import make_store, make_hybrid_retriever
+    from rag.retriever import Retriever
 
     settings = Settings.from_env()
     embedder = SentenceTransformerEmbedder(settings.embedding_model)
-    store = ChromaVectorStore(persist_dir=settings.chroma_dir)
+    store = make_store(settings)
     dense = Retriever(embedder=embedder, store=store, top_k=top_k)
-    keyword = KeywordIndex(store.all_chunks())
-    hybrid = HybridRetriever(dense=dense, keyword=keyword, top_k=top_k)
-    return dense, keyword, hybrid
+    hybrid = make_hybrid_retriever(settings, embedder, store)
+    return dense, hybrid
 
 
 def main() -> None:
@@ -142,11 +140,10 @@ def main() -> None:
     ks = [1, 3, 5]
     max_k = max(ks)
     dataset = load_dataset("eval/questions.json")
-    dense, keyword, hybrid = _build_retrievers(top_k=max_k)
+    dense, hybrid = _build_retrievers(top_k=max_k)
 
     modes = {
         "dense": lambda q: dense.retrieve(q, k=max_k),
-        "sparse": lambda q: keyword.search(q, max_k),
         "hybrid": lambda q: hybrid.retrieve(q),
     }
     in_corpus = sum(1 for d in dataset if not d.get("expect_refusal"))
