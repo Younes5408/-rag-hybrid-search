@@ -92,3 +92,94 @@ class ChromaVectorStore:
             out.append(Chunk(id=cid, text=doc, source=meta["source"],
                              title=meta["title"], chunk_index=meta["chunk_index"]))
         return out
+
+
+class QdrantVectorStore:
+    """Qdrant-backed store: one collection with a named `dense` vector and a
+    named `sparse` vector (modifier=Idf). Server-side RRF fusion via the Query API.
+    Point ids are uuid5(chunk.id) because Qdrant requires int/UUID ids; the real
+    chunk id and fields live in the payload."""
+
+    _DENSE = "dense"
+    _SPARSE = "sparse"
+
+    def __init__(self, url: str = "http://localhost:6333",
+                 collection: str = "docs", dim: int = 384):
+        from qdrant_client import QdrantClient, models
+        self._models = models
+        # ":memory:" selects qdrant-client's in-process local mode (tests).
+        self._client = (QdrantClient(location=":memory:") if url == ":memory:"
+                        else QdrantClient(url=url))
+        self._collection = collection
+        if not self._client.collection_exists(collection):
+            self._client.create_collection(
+                collection_name=collection,
+                vectors_config={self._DENSE: models.VectorParams(
+                    size=dim, distance=models.Distance.COSINE)},
+                sparse_vectors_config={self._SPARSE: models.SparseVectorParams(
+                    modifier=models.Modifier.IDF)},
+            )
+
+    # ---- helpers ----
+    def _point_id(self, chunk_id: str) -> str:
+        import uuid
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, chunk_id))
+
+    def _sparse(self, sparse: dict[int, float]):
+        return self._models.SparseVector(
+            indices=list(sparse.keys()), values=list(sparse.values()))
+
+    def _to_retrieved(self, points) -> list["RetrievedChunk"]:
+        out = []
+        for p in points:
+            pl = p.payload
+            chunk = Chunk(id=pl["chunk_id"], text=pl["text"], source=pl["source"],
+                          title=pl["title"], chunk_index=pl["chunk_index"])
+            out.append(RetrievedChunk(chunk=chunk, score=float(p.score)))
+        return out
+
+    # ---- writes ----
+    def add(self, chunks: list[Chunk], embeddings: list[list[float]]) -> None:
+        from rag.sparse import to_sparse
+        points = []
+        for chunk, dense in zip(chunks, embeddings):
+            points.append(self._models.PointStruct(
+                id=self._point_id(chunk.id),
+                vector={self._DENSE: dense, self._SPARSE: self._sparse(to_sparse(chunk.text))},
+                payload={"chunk_id": chunk.id, "text": chunk.text, "source": chunk.source,
+                         "title": chunk.title, "chunk_index": chunk.chunk_index},
+            ))
+        self._client.upsert(self._collection, points=points)
+
+    # ---- reads ----
+    def query(self, embedding: list[float], k: int) -> list[RetrievedChunk]:
+        res = self._client.query_points(
+            self._collection, query=embedding, using=self._DENSE,
+            limit=k, with_payload=True)
+        return self._to_retrieved(res.points)
+
+    def query_sparse(self, sparse: dict[int, float], k: int) -> list[RetrievedChunk]:
+        res = self._client.query_points(
+            self._collection, query=self._sparse(sparse), using=self._SPARSE,
+            limit=k, with_payload=True)
+        return self._to_retrieved(res.points)
+
+    def query_hybrid(self, embedding: list[float], sparse: dict[int, float],
+                     k: int, candidate_k: int = 20) -> list[RetrievedChunk]:
+        m = self._models
+        res = self._client.query_points(
+            self._collection,
+            prefetch=[
+                m.Prefetch(query=embedding, using=self._DENSE, limit=candidate_k),
+                m.Prefetch(query=self._sparse(sparse), using=self._SPARSE, limit=candidate_k),
+            ],
+            query=m.FusionQuery(fusion=m.Fusion.RRF),
+            limit=k, with_payload=True)
+        return self._to_retrieved(res.points)
+
+    def all_chunks(self) -> list[Chunk]:
+        points, _ = self._client.scroll(
+            self._collection, limit=10_000, with_payload=True, with_vectors=False)
+        return [Chunk(id=p.payload["chunk_id"], text=p.payload["text"],
+                      source=p.payload["source"], title=p.payload["title"],
+                      chunk_index=p.payload["chunk_index"]) for p in points]
