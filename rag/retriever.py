@@ -58,3 +58,20 @@ class HybridRetriever:
 
         return [RetrievedChunk(chunk=by_id[doc_id], score=score)
                 for doc_id, score in fused[:self._top_k]]
+
+
+class QdrantHybridRetriever:
+    """Server-side hybrid: embeds the query (dense) + tokenizes it (sparse) and
+    lets Qdrant fuse them with RRF. Holds no index -> the api pod is stateless."""
+
+    def __init__(self, embedder, store, top_k: int = 4, candidate_k: int = 20):
+        self._embedder = embedder
+        self._store = store
+        self._top_k = top_k
+        self._candidate_k = candidate_k
+
+    def retrieve(self, query: str) -> list[RetrievedChunk]:
+        from rag.sparse import to_sparse
+        dense_vec = self._embedder.embed([query])[0]
+        return self._store.query_hybrid(
+            dense_vec, to_sparse(query), k=self._top_k, candidate_k=self._candidate_k)
