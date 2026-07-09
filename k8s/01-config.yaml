@@ -11,3 +11,5 @@ data:
   CHUNK_SIZE: "600"
   CHUNK_OVERLAP: "100"
   TOP_K: "4"
+  RETRIEVAL_BACKEND: "qdrant"    # Phase 6b: server-side hybrid in Qdrant (stateless api)
+  QDRANT_URL: "http://qdrant:6333"

@@ -1,14 +1,6 @@
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: chroma-data
-  namespace: rag
-spec:
-  accessModes: ["ReadWriteOnce"]
-  resources:
-    requests:
-      storage: 1Gi
----
+# model-cache: PVC-backed HF cache for the embedding model the ingest Job downloads
+# at runtime (Phase 6b: the Chroma index PVC is gone — retrieval lives in Qdrant, which
+# has its own PVC via the StatefulSet's volumeClaimTemplate in 07-qdrant.yaml).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
