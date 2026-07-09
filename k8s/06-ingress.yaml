@@ -25,3 +25,33 @@ spec:
                 name: web
                 port:
                   number: 80
+---
+# Phase 6c: monitoring paths. SEPARATE Ingress on purpose — the "rag" Ingress above
+# carries rewrite-target: /$2, and ingress-nginx annotations apply to EVERY path in
+# their Ingress. Grafana/Prometheus are sub-path-aware via their own flags
+# (GF_SERVER_SERVE_FROM_SUB_PATH / --web.external-url) and must NOT be rewritten.
+# ingress-nginx merges rules across Ingress resources on the same host.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rag-monitoring
+  namespace: rag
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /grafana
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana
+                port:
+                  number: 3000
+          - path: /prometheus
+            pathType: Prefix
+            backend:
+              service:
+                name: prometheus
+                port:
+                  number: 9090
