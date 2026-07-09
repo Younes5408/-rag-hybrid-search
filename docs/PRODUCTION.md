@@ -37,6 +37,13 @@ Protocol) talks to **Qdrant** as a networked server, deployed as a **StatefulSet
 Retrieval state now lives outside the api pod, so the api runs **`replicas: 2`** in k8s.
 Chroma is retained as the zero-infra local default (config: `RETRIEVAL_BACKEND=chroma|qdrant`).
 
+**New failure mode (honest):** closing #1/#2 replaced two *embedded* concerns with a hard
+runtime dependency — on the `qdrant` backend the api cannot serve if Qdrant is unreachable
+(the client has no timeout/retry yet, so a Qdrant blip surfaces as a 500). The k8s init flow
+gates each api replica on a **populated** `docs` collection (`points_count > 0`) so a replica
+never serves an empty index. Client resilience (timeout + retry, mirroring the deferred
+`GroqGenerator` hardening in #5) is the natural next step.
+
 ## 3. Embeddings run in-process on CPU — 🟡 → later (behind `Embedder` seam)
 
 **Now:** `SentenceTransformerEmbedder` loads the model into each process and runs CPU

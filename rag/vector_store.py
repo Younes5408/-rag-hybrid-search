@@ -178,6 +178,9 @@ class QdrantVectorStore:
         return self._to_retrieved(res.points)
 
     def all_chunks(self) -> list[Chunk]:
+        # single-page scroll (no pagination): fine for this corpus; a >10k-chunk corpus
+        # would need to follow the returned next-page offset. Only the chroma path builds
+        # a KeywordIndex from this; the qdrant serving path never calls all_chunks().
         points, _ = self._client.scroll(
             self._collection, limit=10_000, with_payload=True, with_vectors=False)
         return [Chunk(id=p.payload["chunk_id"], text=p.payload["text"],

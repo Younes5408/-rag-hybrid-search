@@ -19,7 +19,10 @@ spec:
         # ingest Job has populated the "docs" collection in Qdrant (status: green).
         - name: wait-for-qdrant-collection
           image: busybox:1.36
-          command: ["sh", "-c", "until wget -qO- http://qdrant:6333/collections/docs | grep -q '\"status\":\"green\"'; do echo waiting for qdrant docs collection...; sleep 3; done"]
+          # gate on a POPULATED collection (points_count > 0), not merely existing/green —
+          # an empty collection is also "green", which would let a replica serve before
+          # the ingest Job finishes upserting.
+          command: ["sh", "-c", "until wget -qO- http://qdrant:6333/collections/docs | grep -qE '\"points_count\":[1-9]'; do echo waiting for qdrant docs collection to be populated...; sleep 3; done"]
       containers:
         - name: api
           image: rag-backend:latest

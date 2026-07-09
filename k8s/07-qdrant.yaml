@@ -32,7 +32,7 @@ spec:
         fsGroup: 1000            # PVC writability (qdrant image runs non-root)
       containers:
         - name: qdrant
-          image: qdrant/qdrant:latest
+          image: qdrant/qdrant:v1.18.0    # pinned to match qdrant-client==1.18.* (avoid client/server skew)
           imagePullPolicy: IfNotPresent   # use the locally-pulled image (Docker Desktop shares the store)
           ports:
             - containerPort: 6333

@@ -3,7 +3,7 @@ name: rag-hybrid-search
 services:
   # vector database (dense + server-side sparse, RRF fusion) — Phase 6b backend
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.18.0   # pinned to match qdrant-client==1.18.* (avoid client/server skew)
     volumes:
       - qdrant_data:/qdrant/storage
     healthcheck:
