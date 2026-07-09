@@ -1,7 +1,20 @@
 name: rag-hybrid-search
 
 services:
-  # one-shot: build the Chroma index into the shared volume, then exit
+  # vector database (dense + server-side sparse, RRF fusion) — Phase 6b backend
+  qdrant:
+    image: qdrant/qdrant:latest
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      # qdrant image has no wget/curl — use bash's built-in /dev/tcp to confirm 6333 is listening
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/6333"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # one-shot: build the index into Qdrant, then exit
   ingest:
     build:
       context: .
@@ -11,23 +24,28 @@ services:
     env_file: [.env]
     environment:
       HF_HUB_OFFLINE: "1"   # model is baked into the image; skip HF freshness checks (minutes of retries when egress is blocked)
-    volumes:
-      - chroma_data:/app/.chroma
+      RETRIEVAL_BACKEND: "qdrant"
+      QDRANT_URL: "http://qdrant:6333"
+    depends_on:
+      qdrant:
+        condition: service_healthy
     healthcheck:
       disable: true   # image healthcheck probes :8000; meaningless for this one-shot job
     restart: "no"
 
-  # FastAPI backend; starts only after ingest completes successfully
+  # FastAPI backend; stateless (retrieval lives in Qdrant) — starts after ingest completes
   api:
     image: rag-backend:latest
     depends_on:
       ingest:
         condition: service_completed_successfully
+      qdrant:
+        condition: service_healthy
     env_file: [.env]
     environment:
       HF_HUB_OFFLINE: "1"   # model is baked into the image; skip HF freshness checks
-    volumes:
-      - chroma_data:/app/.chroma
+      RETRIEVAL_BACKEND: "qdrant"
+      QDRANT_URL: "http://qdrant:6333"
     # ports:
     #   - "8000:8000"   # uncomment for direct API / Swagger (/docs) debugging
     restart: unless-stopped
@@ -46,4 +64,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  chroma_data:
+  qdrant_data:
