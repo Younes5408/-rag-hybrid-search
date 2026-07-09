@@ -61,6 +61,19 @@ kubectl rollout status deployment/rag-api -n rag
   `kubectl delete secret rag-secrets -n rag && kubectl create secret generic rag-secrets -n rag --from-env-file=.env && kubectl rollout restart deployment/rag-api -n rag`.
 - Teardown: `kubectl delete ns rag` (the ingress-nginx namespace too, to remove the controller).
 
+### Monitoring (Phase 6c)
+
+`kubectl apply -f k8s/` also brings up Prometheus + Grafana, scraping both `rag-api` pods.
+
+- Grafana: `http://localhost/grafana` — the "RAG Overview" dashboard is
+  **provisioned-as-code** (no clicking to build it): per-pod query rate, refusal %,
+  retrieval/generation latency (p50/p95), HTTP overview, and targets-up.
+- Prometheus: `http://localhost/prometheus` — check `Status > Targets` for the two
+  scraped `rag-api` pods.
+- Prometheus storage is `emptyDir` — a pod restart wipes history (no PVC yet).
+- Grafana runs **anonymous-admin** (no login) — local learning cluster only, never
+  production as-is.
+
 ## Setup
 
 ```bash

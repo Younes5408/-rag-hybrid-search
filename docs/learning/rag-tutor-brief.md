@@ -118,6 +118,7 @@ I self-assessed honestly. Teach to these levels:
   Service, `volumeClaimTemplates`, init-container readiness gating on a networked dependency.
   Concepts to lock in via Anki: sparse vectors, IDF modifier, server-side RRF, why stateless
   unlocks horizontal scale. Next: **6c** Prometheus+Grafana scraping `/metrics`.
+- ✅ Phase 6c DONE — Prometheus + Grafana in-cluster (per-pod scrape, dashboards-as-code).
 - ⬜ Phase 7 ahead (API-key auth).
 
 ---

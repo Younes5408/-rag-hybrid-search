@@ -94,11 +94,21 @@ constant remain reasonable-but-unswept defaults. The metrics are also near-ceili
 this clean synthetic corpus — a larger/noisier real corpus would stress them more.
 The harness is in place to tune any of these with data rather than guesses.
 
-## 7. Observability — 🟢 done (Phase 4)
+## 7. Observability — 🟢 done (Phase 4 metrics; Phase 6c dashboards)
 
-**Now (delivered in Phase 4):** structured JSON logging, per-stage timing (retrieval ms
-vs generation ms), and Prometheus `/metrics`. Grafana dashboards get stood up during
-Phase 6 when there's a cluster to scrape from.
+**Now (delivered in Phase 4 + 6c):** structured JSON logging, per-stage timing (retrieval
+ms vs generation ms), and Prometheus `/metrics`. **Phase 6c stood up Prometheus + Grafana
+in-cluster**: Prometheus scrapes both `rag-api` pods via annotation-based discovery, and
+Grafana serves a provisioned "RAG Overview" dashboard (query rate, refusal %, retrieval/
+generation latency, HTTP overview, target health), reachable through the ingress at
+`/grafana` and `/prometheus`.
+
+**Remaining gap:** this is a local, same-namespace, learning setup — not production-grade.
+A real deployment needs a separate `monitoring` namespace + `kube-prometheus-stack` (Helm)
+instead of hand-rolled manifests, a Prometheus **PVC** with real retention (today it's
+`emptyDir` — restart wipes history), **real Grafana auth** (today it's anonymous-admin),
+**Alertmanager + alert rules** (nothing pages today), Qdrant `/metrics` scraping (not yet
+exposed), and node/kube-state metrics for cluster-level visibility.
 
 ## 8. Cold start / readiness — 🟢 done (Phase 6a)
 
@@ -140,7 +150,7 @@ k8s manifests are Phase 6.
 | 4 | Ingestion idempotency / incremental | 🟢 / 🔴 | done / later pipeline |
 | 5 | LLM resilience | 🔴 | deferred (`Generator` swap) |
 | 6 | Retrieval quality tuning | 🔴 | Phase 3 (eval first) |
-| 7 | Observability | 🟢 | Phase 4 (done) |
+| 7 | Observability | 🟢 | Phase 4 metrics + Phase 6c dashboards (done); prod-grade monitoring stack later |
 | 8 | Cold start / readiness | 🟢 | Phase 6a (probes, done) |
 | 9 | Access control | 🔴 | future (+ Phase 7 auth) |
 | 10 | Packaging / reproducible deploys | 🟢 | Phase 5 (Docker, done) |
