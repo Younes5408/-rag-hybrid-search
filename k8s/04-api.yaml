@@ -13,6 +13,13 @@ spec:
     metadata:
       labels:
         app: rag-api
+      annotations:
+        # Phase 6c: annotation-gated Prometheus pod discovery. Relabeling in
+        # 08-prometheus.yaml maps these to the scrape target — no hard-coded IPs,
+        # and any future annotated pod is scraped with zero Prometheus config change.
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
     spec:
       initContainers:
         # k8s's answer to compose `depends_on`: hold the app container until the
