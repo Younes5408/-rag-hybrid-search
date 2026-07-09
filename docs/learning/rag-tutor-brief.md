@@ -106,10 +106,18 @@ I self-assessed honestly. Teach to these levels:
   records each answer, History re-opens a stored entry, Stats renders four cards + two-click
   clear. Angular lessons: routing/`router-outlet`, standalone components, root-injected
   services, `localStorage` with silent degrade. 20 Karma specs green.
-- ▶️ **Phase 6b (next): Qdrant swap** — `QdrantVectorStore`/`QdrantHybridRetriever`
-  behind the existing seams (server-side sparse too), StatefulSet+PVC, retire in-memory
-  BM25 → closes PRODUCTION.md gaps #1/#2, unlocks api replicas>1. Then **6c**:
-  Prometheus+Grafana scraping `/metrics`.
+- ✅ **Phase 6b DONE: Qdrant swap** — `QdrantVectorStore` + `QdrantHybridRetriever` behind
+  the existing `VectorStore`/`SearchRetriever` seams. One Qdrant collection with a **named
+  dense vector + named sparse vector** (`modifier=Idf`); the query fires ONE Query-API call
+  that prefetches both and fuses **RRF server-side** — the api pod holds no index, so it now
+  runs **`replicas: 2`** in k8s (Qdrant as a **StatefulSet + PVC**). Sparse vectors are built
+  from the same stemmed tokenizer (`{crc32(term): tf}`, IDF applied server-side). Backend is
+  config-selectable (`RETRIEVAL_BACKEND=chroma|qdrant`); Chroma stays the local default.
+  Eval proved **parity** (Qdrant hybrid == Chroma baseline: R@1/R@3/R@5/span@3/MRR all 1.000),
+  closing PRODUCTION.md gaps #1/#2. k8s lessons reinforced: StatefulSet vs Deployment, headless
+  Service, `volumeClaimTemplates`, init-container readiness gating on a networked dependency.
+  Concepts to lock in via Anki: sparse vectors, IDF modifier, server-side RRF, why stateless
+  unlocks horizontal scale. Next: **6c** Prometheus+Grafana scraping `/metrics`.
 - ⬜ Phase 7 ahead (API-key auth).
 
 ---

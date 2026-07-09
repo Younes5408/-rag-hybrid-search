@@ -14,7 +14,10 @@ docker compose up --build        # builds images, ingests the corpus, starts the
 # open http://localhost:8080
 ```
 
-- The `ingest` service builds the Chroma index into the `chroma_data` volume, then exits.
+- A `qdrant` service (vector DB) starts first; the `ingest` service builds the index into
+  Qdrant (`qdrant_data` volume), then exits. Retrieval is server-side hybrid (dense + sparse,
+  RRF fused) — the api holds no local index. (Backend is config-selectable: compose sets
+  `RETRIEVAL_BACKEND=qdrant`; the default is `chroma`.)
 - `api` (FastAPI) starts once ingestion completes and is reachable only inside the compose
   network. `web` (nginx) serves the Angular UI and proxies `/api/*` to the backend.
 - Re-ingest after changing docs: `docker compose run --rm ingest`.
@@ -22,10 +25,14 @@ docker compose up --build        # builds images, ingests the corpus, starts the
   then browse `http://localhost:8000/docs`.
 - Stop: `docker compose down` (add `-v` to also drop the indexed data).
 
-## Run on Kubernetes (Phase 6a)
+## Run on Kubernetes (Phase 6a + 6b)
 
 Prerequisites: Docker Desktop with Kubernetes enabled (context `docker-desktop`),
 the Phase 5 images built locally (`docker compose build`), and a `.env`.
+
+Retrieval runs on **Qdrant** (Phase 6b): a `qdrant` StatefulSet + PVC (`k8s/07-qdrant.yaml`)
+holds the dense + sparse index; the ConfigMap sets `RETRIEVAL_BACKEND=qdrant`. Because the
+api pod is now stateless, it runs `replicas: 2`.
 
 ```bash
 # one-time: ingress controller
@@ -41,11 +48,11 @@ kubectl rollout status deployment/rag-api -n rag
 # open http://localhost/
 ```
 
-- The ingest **Job** writes the Chroma index to the `chroma-data` PVC and demonstrates
-  the runtime **model-cache pattern** (`HF_HOME` on a PVC — re-runs skip the download).
+- The ingest **Job** writes the index into **Qdrant** and demonstrates the runtime
+  **model-cache pattern** (`HF_HOME` on a PVC — re-runs skip the embedding-model download).
   The api keeps the baked model — both patterns side by side.
-- `rag-api` runs **replicas: 1** by design: embedded Chroma + in-memory BM25 (see
-  `docs/PRODUCTION.md` #1/#2). Phase 6b (Qdrant) lifts this.
+- `rag-api` runs **replicas: 2**: retrieval state lives in Qdrant (not the pod), so
+  multi-replica serving is legal — Phase 6b closed `docs/PRODUCTION.md` #1/#2.
 - Note: the secret command needs the `rag` namespace to exist; on a fresh cluster run
   `kubectl apply -f k8s/00-namespace.yaml` first (or `kubectl apply -f k8s/` once, then
   create the secret and delete/re-apply the failed Job).
