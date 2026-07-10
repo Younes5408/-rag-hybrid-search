@@ -11,7 +11,11 @@ data:
         type: prometheus
         uid: prometheus          # fixed uid so the provisioned dashboard binds deterministically
         access: proxy
-        url: http://prometheus:9090
+        # Prometheus runs with --web.external-url=http://localhost/prometheus, which sets its
+        # internal route-prefix to /prometheus — its API lives at :9090/prometheus/api/v1/*.
+        # Grafana appends /api/v1/query to this URL, so the /prometheus prefix is required here
+        # or every panel query 404s. (Ingress access to Prometheus is unaffected — same prefix.)
+        url: http://prometheus:9090/prometheus
         isDefault: true
 ---
 apiVersion: v1
