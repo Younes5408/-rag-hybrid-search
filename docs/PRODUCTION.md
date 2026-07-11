@@ -10,34 +10,39 @@ Legend: 🟢 done · 🟡 partially mitigated · 🔴 known gap (with a plan).
 
 ---
 
-## 1. Sparse (BM25) index is in-memory and per-process — 🔴 → Phase 6
+## 1. Sparse (BM25) index is in-memory and per-process — 🟢 done (Phase 6b)
 
-**Now:** `KeywordIndex` loads every chunk into RAM and tokenizes it at startup
-(`KeywordIndex(store.all_chunks())`).
+**Was:** `KeywordIndex` loaded every chunk into RAM and tokenized it at startup — N API
+replicas meant N copies, drift on re-ingest, and slow rebuilds on every boot.
 
-**Why it doesn't scale:**
-- With N API replicas in Kubernetes you get N full copies in memory; they can drift if
-  the corpus changes.
-- Doesn't fit when corpus > RAM; startup gets slow (rebuild on every boot).
-- Static: re-ingested docs aren't visible to running pods until restart.
+**Now (Phase 6b):** on the Qdrant backend, sparse search is **server-side**. Each chunk
+carries a Qdrant sparse vector `{crc32(stemmed-term): tf}` (same stemmed tokenizer as
+before), stored with `modifier=Idf` so Qdrant computes IDF collection-wide at query time.
+`QdrantHybridRetriever` issues one Query API call that fuses dense + sparse with **RRF
+server-side** — it holds no index, so the api pod is stateless. Dropped in behind the
+**`SearchRetriever`** seam with zero changes to `QueryService`/the API. Eval proves parity:
+Qdrant hybrid matches the Chroma+BM25 baseline exactly (R@1/R@3/R@5/span@3/MRR all 1.000).
 
-**Mitigation (Phase 6):** move sparse search server-side. **Qdrant** supports sparse
-vectors / native hybrid, so the in-memory `KeywordIndex` is replaced by a server query.
-Because retrieval sits behind the **`SearchRetriever`** seam, a `QdrantHybridRetriever`
-drops into `QueryService`/the API with **zero changes** to either.
+**Trade-off (honest):** the server-side sparse is TF·IDF, not full BM25 (no k1 saturation /
+length-norm); on this corpus that's identical in the eval. The in-memory `KeywordIndex`
+remains for the default local Chroma path (learning the algorithm end to end).
 
-**Acceptable now:** the synthetic corpus is 10 chunks. In-memory BM25 is the right
-simple choice for learning the algorithm.
+## 2. ChromaDB file-mode is single-node — 🟢 done (Phase 6b)
 
-## 2. ChromaDB file-mode is single-node — 🔴 → Phase 6
+**Was:** `ChromaVectorStore` used a local `PersistentClient` (embedded DB, single-writer
+file) — impossible to share across pods, no replication.
 
-**Now:** `ChromaVectorStore` uses a local `PersistentClient` (embedded DB on local disk).
+**Now (Phase 6b):** `QdrantVectorStore` (a new implementation of the existing `VectorStore`
+Protocol) talks to **Qdrant** as a networked server, deployed as a **StatefulSet + PVC**.
+Retrieval state now lives outside the api pod, so the api runs **`replicas: 2`** in k8s.
+Chroma is retained as the zero-infra local default (config: `RETRIEVAL_BACKEND=chroma|qdrant`).
 
-**Why it doesn't scale:** an embedded DB cannot be safely shared by multiple pods; no
-replication or backup. Multi-replica serving is impossible in this mode.
-
-**Mitigation (Phase 6):** swap to **Qdrant** as a networked server (its own Deployment +
-PersistentVolumeClaim). This is an implementation of the existing `VectorStore` Protocol.
+**New failure mode (honest):** closing #1/#2 replaced two *embedded* concerns with a hard
+runtime dependency — on the `qdrant` backend the api cannot serve if Qdrant is unreachable
+(the client has no timeout/retry yet, so a Qdrant blip surfaces as a 500). The k8s init flow
+gates each api replica on a **populated** `docs` collection (`points_count > 0`) so a replica
+never serves an empty index. Client resilience (timeout + retry, mirroring the deferred
+`GroqGenerator` hardening in #5) is the natural next step.
 
 ## 3. Embeddings run in-process on CPU — 🟡 → later (behind `Embedder` seam)
 
@@ -89,11 +94,21 @@ constant remain reasonable-but-unswept defaults. The metrics are also near-ceili
 this clean synthetic corpus — a larger/noisier real corpus would stress them more.
 The harness is in place to tune any of these with data rather than guesses.
 
-## 7. Observability — 🟢 done (Phase 4)
+## 7. Observability — 🟢 done (Phase 4 metrics; Phase 6c dashboards)
 
-**Now (delivered in Phase 4):** structured JSON logging, per-stage timing (retrieval ms
-vs generation ms), and Prometheus `/metrics`. Grafana dashboards get stood up during
-Phase 6 when there's a cluster to scrape from.
+**Now (delivered in Phase 4 + 6c):** structured JSON logging, per-stage timing (retrieval
+ms vs generation ms), and Prometheus `/metrics`. **Phase 6c stood up Prometheus + Grafana
+in-cluster**: Prometheus scrapes both `rag-api` pods via annotation-based discovery, and
+Grafana serves a provisioned "RAG Overview" dashboard (query rate, refusal %, retrieval/
+generation latency, HTTP overview, target health), reachable through the ingress at
+`/grafana` and `/prometheus`.
+
+**Remaining gap:** this is a local, same-namespace, learning setup — not production-grade.
+A real deployment needs a separate `monitoring` namespace + `kube-prometheus-stack` (Helm)
+instead of hand-rolled manifests, a Prometheus **PVC** with real retention (today it's
+`emptyDir` — restart wipes history), **real Grafana auth** (today it's anonymous-admin),
+**Alertmanager + alert rules** (nothing pages today), Qdrant `/metrics` scraping (not yet
+exposed), and node/kube-state metrics for cluster-level visibility.
 
 ## 8. Cold start / readiness — 🟢 done (Phase 6a)
 
@@ -129,13 +144,13 @@ k8s manifests are Phase 6.
 
 | # | Gap | Status | Where it's fixed |
 |---|-----|--------|------------------|
-| 1 | In-memory BM25 | 🔴 | Phase 6 (Qdrant sparse) |
-| 2 | Single-node Chroma | 🔴 | Phase 6 (Qdrant server) |
+| 1 | In-memory BM25 | 🟢 | Phase 6b (Qdrant server-side sparse, done) |
+| 2 | Single-node Chroma | 🟢 | Phase 6b (Qdrant StatefulSet, api replicas:2, done) |
 | 3 | In-process CPU embeddings | 🟡 | later (`Embedder` swap) |
 | 4 | Ingestion idempotency / incremental | 🟢 / 🔴 | done / later pipeline |
 | 5 | LLM resilience | 🔴 | deferred (`Generator` swap) |
 | 6 | Retrieval quality tuning | 🔴 | Phase 3 (eval first) |
-| 7 | Observability | 🟢 | Phase 4 (done) |
+| 7 | Observability | 🟢 | Phase 4 metrics + Phase 6c dashboards (done); prod-grade monitoring stack later |
 | 8 | Cold start / readiness | 🟢 | Phase 6a (probes, done) |
 | 9 | Access control | 🔴 | future (+ Phase 7 auth) |
 | 10 | Packaging / reproducible deploys | 🟢 | Phase 5 (Docker, done) |

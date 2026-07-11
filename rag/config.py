@@ -15,6 +15,8 @@ class Settings:
     chunk_size: int
     chunk_overlap: int
     top_k: int
+    retrieval_backend: str
+    qdrant_url: str
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -27,4 +29,6 @@ class Settings:
             chunk_size=int(os.getenv("CHUNK_SIZE", "600")),
             chunk_overlap=int(os.getenv("CHUNK_OVERLAP", "100")),
             top_k=int(os.getenv("TOP_K", "4")),
+            retrieval_backend=os.getenv("RETRIEVAL_BACKEND", "chroma"),
+            qdrant_url=os.getenv("QDRANT_URL", "http://localhost:6333"),
         )

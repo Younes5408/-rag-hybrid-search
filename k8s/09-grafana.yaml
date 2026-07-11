@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: rag
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus          # fixed uid so the provisioned dashboard binds deterministically
+        access: proxy
+        # Prometheus runs with --web.external-url=http://localhost/prometheus, which sets its
+        # internal route-prefix to /prometheus — its API lives at :9090/prometheus/api/v1/*.
+        # Grafana appends /api/v1/query to this URL, so the /prometheus prefix is required here
+        # or every panel query 404s. (Ingress access to Prometheus is unaffected — same prefix.)
+        url: http://prometheus:9090/prometheus
+        isDefault: true
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-provider
+  namespace: rag
+data:
+  provider.yaml: |
+    apiVersion: 1
+    providers:
+      - name: rag
+        orgId: 1
+        folder: ''
+        type: file
+        disableDeletion: false
+        editable: true
+        options:
+          path: /var/lib/grafana/dashboards
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: rag
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      containers:
+        - name: grafana
+          image: grafana/grafana:11.1.0
+          imagePullPolicy: IfNotPresent
+          env:
+            # sub-path serving behind the Ingress /grafana path (no rewrite)
+            - name: GF_SERVER_ROOT_URL
+              value: http://localhost/grafana
+            - name: GF_SERVER_SERVE_FROM_SUB_PATH
+              value: "true"
+            # local-only convenience — anonymous admin. NEVER in production.
+            - name: GF_AUTH_ANONYMOUS_ENABLED
+              value: "true"
+            - name: GF_AUTH_ANONYMOUS_ORG_ROLE
+              value: Admin
+          ports:
+            - containerPort: 3000
+          volumeMounts:
+            - name: datasources
+              mountPath: /etc/grafana/provisioning/datasources
+            - name: dashboard-provider
+              mountPath: /etc/grafana/provisioning/dashboards
+            - name: dashboards
+              mountPath: /var/lib/grafana/dashboards
+          readinessProbe:
+            httpGet: { path: /grafana/api/health, port: 3000 }
+            initialDelaySeconds: 10
+            periodSeconds: 5
+      volumes:
+        - name: datasources
+          configMap:
+            name: grafana-datasources
+        - name: dashboard-provider
+          configMap:
+            name: grafana-dashboard-provider
+        - name: dashboards
+          configMap:
+            name: grafana-dashboard-rag   # created in Task 4; apply order handles it
+            optional: true                 # lets Grafana start before Task 4 lands
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: rag
+spec:
+  selector:
+    app: grafana
+  ports:
+    - port: 3000
+      targetPort: 3000

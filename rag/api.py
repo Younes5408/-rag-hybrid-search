@@ -6,10 +6,8 @@ from pydantic import BaseModel, field_validator
 
 from rag.config import Settings
 from rag.pipeline import QueryService
-from rag.retriever import Retriever, HybridRetriever
-from rag.keyword_index import KeywordIndex
 from rag.embedder import SentenceTransformerEmbedder
-from rag.vector_store import ChromaVectorStore
+from rag.factory import make_store, make_hybrid_retriever
 from rag.generator import GroqGenerator
 from rag.logging_config import setup_logging
 
@@ -46,12 +44,10 @@ class QueryResponse(BaseModel):
 def get_query_service() -> QueryService:
     settings = Settings.from_env()
     embedder = SentenceTransformerEmbedder(settings.embedding_model)
-    store = ChromaVectorStore(persist_dir=settings.chroma_dir)
-    dense = Retriever(embedder=embedder, store=store, top_k=settings.top_k)
-    keyword = KeywordIndex(store.all_chunks())  # BM25 index built from stored chunks
-    hybrid = HybridRetriever(dense=dense, keyword=keyword, top_k=settings.top_k)
+    store = make_store(settings)
+    retriever = make_hybrid_retriever(settings, embedder, store)
     generator = GroqGenerator(api_key=settings.groq_api_key, model=settings.groq_model)
-    return QueryService(retriever=hybrid, generator=generator)
+    return QueryService(retriever=retriever, generator=generator)
 
 
 @app.get("/health")

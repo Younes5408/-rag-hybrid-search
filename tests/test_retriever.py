@@ -76,3 +76,31 @@ def test_dense_and_hybrid_satisfy_search_retriever_protocol():
     # The seam that keeps the Qdrant swap drop-in: both are SearchRetrievers.
     assert isinstance(dense, SearchRetriever)
     assert isinstance(hybrid, SearchRetriever)
+
+
+from rag.retriever import QdrantHybridRetriever
+from rag.vector_store import QdrantVectorStore
+from rag.models import Chunk as _Chunk
+
+
+class _ThreeDimEmbedder:
+    """query 'pto' -> hr vector; anything else -> zero-ish."""
+    def embed(self, texts):
+        return [[1.0, 0.0, 0.0] if "pto" in t.lower() else [0.0, 0.0, 0.1]
+                for t in texts]
+
+
+def test_qdrant_hybrid_retriever_is_search_retriever_and_retrieves():
+    store = QdrantVectorStore(url=":memory:", collection="r", dim=3)
+    chunks = [
+        _Chunk(id="hr::0", text="Employees accrue 20 days of PTO per year.",
+               source="hr.md", title="PTO", chunk_index=0),
+        _Chunk(id="sec::0", text="Passwords must be at least 14 characters.",
+               source="sec.md", title="Security", chunk_index=0),
+    ]
+    store.add(chunks, [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    r = QdrantHybridRetriever(embedder=_ThreeDimEmbedder(), store=store,
+                              top_k=2, candidate_k=2)
+    assert isinstance(r, SearchRetriever)
+    hits = r.retrieve("pto")               # dense favors hr
+    assert hits[0].chunk.source == "hr.md"

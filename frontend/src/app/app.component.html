@@ -1,26 +1,14 @@
-<main class="wrap">
-  <h1>Internal Docs Search</h1>
+<header class="topbar">
+  <div class="topbar-inner">
+    <h1 class="brand">⌘ Internal Docs Search</h1>
+    <nav class="tabs">
+      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Search</a>
+      <a routerLink="/history" routerLinkActive="active">History</a>
+      <a routerLink="/stats" routerLinkActive="active">Stats</a>
+    </nav>
+  </div>
+</header>
 
-  <form (ngSubmit)="ask()">
-    <input [(ngModel)]="question" name="q"
-           placeholder="Ask about HR, security, expenses…" />
-    <button type="submit" [disabled]="loading">
-      {{ loading ? 'Searching…' : 'Ask' }}
-    </button>
-  </form>
-
-  <p class="error" *ngIf="error">{{ error }}</p>
-
-  <section class="result" *ngIf="result">
-    <p class="answer">{{ result.answer }}</p>
-
-    <div class="sources" *ngIf="result.sources.length">
-      <strong>Sources:</strong>
-      <span class="chip" *ngFor="let s of result.sources">{{ s }}</span>
-    </div>
-
-    <p class="timing">
-      retrieval {{ result.retrieval_ms }} ms · generation {{ result.generation_ms }} ms
-    </p>
-  </section>
+<main class="page">
+  <router-outlet />
 </main>

@@ -14,7 +14,10 @@ docker compose up --build        # builds images, ingests the corpus, starts the
 # open http://localhost:8080
 ```
 
-- The `ingest` service builds the Chroma index into the `chroma_data` volume, then exits.
+- A `qdrant` service (vector DB) starts first; the `ingest` service builds the index into
+  Qdrant (`qdrant_data` volume), then exits. Retrieval is server-side hybrid (dense + sparse,
+  RRF fused) — the api holds no local index. (Backend is config-selectable: compose sets
+  `RETRIEVAL_BACKEND=qdrant`; the default is `chroma`.)
 - `api` (FastAPI) starts once ingestion completes and is reachable only inside the compose
   network. `web` (nginx) serves the Angular UI and proxies `/api/*` to the backend.
 - Re-ingest after changing docs: `docker compose run --rm ingest`.
@@ -22,10 +25,14 @@ docker compose up --build        # builds images, ingests the corpus, starts the
   then browse `http://localhost:8000/docs`.
 - Stop: `docker compose down` (add `-v` to also drop the indexed data).
 
-## Run on Kubernetes (Phase 6a)
+## Run on Kubernetes (Phase 6a + 6b)
 
 Prerequisites: Docker Desktop with Kubernetes enabled (context `docker-desktop`),
 the Phase 5 images built locally (`docker compose build`), and a `.env`.
+
+Retrieval runs on **Qdrant** (Phase 6b): a `qdrant` StatefulSet + PVC (`k8s/07-qdrant.yaml`)
+holds the dense + sparse index; the ConfigMap sets `RETRIEVAL_BACKEND=qdrant`. Because the
+api pod is now stateless, it runs `replicas: 2`.
 
 ```bash
 # one-time: ingress controller
@@ -41,11 +48,11 @@ kubectl rollout status deployment/rag-api -n rag
 # open http://localhost/
 ```
 
-- The ingest **Job** writes the Chroma index to the `chroma-data` PVC and demonstrates
-  the runtime **model-cache pattern** (`HF_HOME` on a PVC — re-runs skip the download).
+- The ingest **Job** writes the index into **Qdrant** and demonstrates the runtime
+  **model-cache pattern** (`HF_HOME` on a PVC — re-runs skip the embedding-model download).
   The api keeps the baked model — both patterns side by side.
-- `rag-api` runs **replicas: 1** by design: embedded Chroma + in-memory BM25 (see
-  `docs/PRODUCTION.md` #1/#2). Phase 6b (Qdrant) lifts this.
+- `rag-api` runs **replicas: 2**: retrieval state lives in Qdrant (not the pod), so
+  multi-replica serving is legal — Phase 6b closed `docs/PRODUCTION.md` #1/#2.
 - Note: the secret command needs the `rag` namespace to exist; on a fresh cluster run
   `kubectl apply -f k8s/00-namespace.yaml` first (or `kubectl apply -f k8s/` once, then
   create the secret and delete/re-apply the failed Job).
@@ -53,6 +60,19 @@ kubectl rollout status deployment/rag-api -n rag
 - Updated the Groq key in `.env`? Refresh the cluster copy:
   `kubectl delete secret rag-secrets -n rag && kubectl create secret generic rag-secrets -n rag --from-env-file=.env && kubectl rollout restart deployment/rag-api -n rag`.
 - Teardown: `kubectl delete ns rag` (the ingress-nginx namespace too, to remove the controller).
+
+### Monitoring (Phase 6c)
+
+`kubectl apply -f k8s/` also brings up Prometheus + Grafana, scraping both `rag-api` pods.
+
+- Grafana: `http://localhost/grafana` — the "RAG Overview" dashboard is
+  **provisioned-as-code** (no clicking to build it): per-pod query rate, refusal %,
+  retrieval/generation latency (p50/p95), HTTP overview, and targets-up.
+- Prometheus: `http://localhost/prometheus` — check `Status > Targets` for the two
+  scraped `rag-api` pods.
+- Prometheus storage is `emptyDir` — a pod restart wipes history (no PVC yet).
+- Grafana runs **anonymous-admin** (no login) — local learning cluster only, never
+  production as-is.
 
 ## Setup
 
@@ -108,7 +128,7 @@ curl -X POST localhost:8000/query -H "content-type: application/json" \
 
 ## Web UI (Phase 4)
 
-A minimal Angular app (in `frontend/`) for asking questions in the browser.
+A dark, Linear-style Angular app (in `frontend/`) for asking questions in the browser.
 
 ```bash
 # terminal 1 — API (CORS is enabled for http://localhost:4200)
@@ -124,7 +144,10 @@ The app calls the relative URL `/api/query`; in dev, `ng serve` proxies `/api/*`
 to `http://localhost:8000` via `proxy.conf.json` (mirroring the nginx proxy used
 in Docker).
 
-The UI shows the answer, clickable source chips, and per-stage timings.
+The UI has **Search · History · Stats** tabs. Search shows the answer, source chips
+(refusals flagged), and per-stage timings; History and Stats are kept client-side in
+`localStorage` (last 50 queries, average timings, refusal rate) — no backend changes.
+A `/` shortcut focuses the search box.
 
 > **Node note:** Angular CLI v19 is used because Node 24.14.x is just below the
 > latest CLI's required 24.15.0. On this setup `npm run`/`npx ng` may not resolve

@@ -1,0 +1,28 @@
+<form class="ask-row" (ngSubmit)="ask()">
+  <input #searchInput class="input" [(ngModel)]="question" name="q"
+         placeholder="Ask about HR, security, expenses…  ( / to focus )"
+         autocomplete="off" />
+  <button class="btn-primary" type="submit" [disabled]="loading">
+    {{ loading ? 'Searching…' : 'Ask' }}
+  </button>
+</form>
+
+<div class="card skeleton" *ngIf="loading" aria-hidden="true">
+  <div class="sk-line w80"></div>
+  <div class="sk-line w95"></div>
+  <div class="sk-line w60"></div>
+</div>
+
+<div class="card error-card" *ngIf="error">{{ error }}</div>
+
+<section class="card result" *ngIf="result">
+  <p class="from-history" *ngIf="fromHistory">from history</p>
+  <p class="answer">{{ result.answer }}</p>
+  <footer class="result-footer">
+    <span class="sources">
+      <span class="chip" *ngFor="let s of result.sources">📄 {{ s }}</span>
+      <span class="chip refused" *ngIf="!result.sources.length">no sources — refused</span>
+    </span>
+    <span class="timing">{{ result.retrieval_ms }} ms retrieval · {{ result.generation_ms }} ms generation</span>
+  </footer>
+</section>
