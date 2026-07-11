@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from rag.api import app, get_query_service
+from rag.api import app, get_query_service, require_user
 from rag.pipeline import QueryService
 from rag.retriever import Retriever
 from rag.vector_store import InMemoryVectorStore
@@ -37,6 +37,7 @@ def _override_service():
     retriever = Retriever(embedder=StubEmbedder(), store=store, top_k=1)
     stub = QueryService(retriever=retriever, generator=_NullGenerator())
     app.dependency_overrides[get_query_service] = lambda: stub
+    app.dependency_overrides[require_user] = lambda: "testuser"
     yield
     app.dependency_overrides.clear()
 

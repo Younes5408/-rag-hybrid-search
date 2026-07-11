@@ -9,7 +9,8 @@ def _settings(**over):
     base = Settings(groq_api_key="", groq_model="m", embedding_model="all-MiniLM-L6-v2",
                     chroma_dir=".chroma", docs_dir="docs/company", chunk_size=600,
                     chunk_overlap=100, top_k=4, retrieval_backend="chroma",
-                    qdrant_url=":memory:")
+                    qdrant_url=":memory:", jwt_secret="", jwt_expire_minutes=480,
+                    users_seed="[]")
     return replace(base, **over)
 
 
