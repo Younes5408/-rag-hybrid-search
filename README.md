@@ -186,5 +186,8 @@ no signup and no user database.
 pytest                 # full offline backend suite (no API calls)
 RUN_GROQ_LIVE=1 pytest -m live   # real-Groq integration tests (gated)
 
-cd frontend && node node_modules/@angular/cli/bin/ng.js test   # Angular tests (needs a browser)
+cd frontend && node node_modules/@angular/cli/bin/ng.js test --watch=false   # Angular tests
+# one-time: install the project-local headless Chrome the karma config prefers
+# (falls back to $CHROME_BIN, then system Edge — but Edge headless proved flaky):
+cd frontend && npx @puppeteer/browsers install chrome@stable --path .browsers
 ```
