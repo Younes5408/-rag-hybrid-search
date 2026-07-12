@@ -1,17 +1,24 @@
 from datetime import datetime, timedelta, timezone
 
+import bcrypt
 import jwt
-from passlib.context import CryptContext
 
-_pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+def _to_bytes(plain: str) -> bytes:
+    # bcrypt only uses the first 72 bytes; truncate explicitly (passlib did the
+    # same) so bcrypt>=5 doesn't raise on longer passwords
+    return plain.encode("utf-8")[:72]
 
 
 def hash_password(plain: str) -> str:
-    return _pwd.hash(plain)
+    return bcrypt.hashpw(_to_bytes(plain), bcrypt.gensalt(rounds=12)).decode("ascii")
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    return _pwd.verify(plain, hashed)
+    try:
+        return bcrypt.checkpw(_to_bytes(plain), hashed.encode("ascii"))
+    except ValueError:  # malformed stored hash
+        return False
 
 
 def create_access_token(subject: str, secret: str, expires_minutes: int) -> str:
