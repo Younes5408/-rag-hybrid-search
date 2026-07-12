@@ -3,9 +3,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from rag.api import app, get_settings, get_user_store
-from rag.config import Settings
 from rag.auth.security import hash_password
 from rag.auth.users import UserStore
+from tests.factories import make_settings
 
 SECRET = "test-secret"
 
@@ -13,10 +13,7 @@ SECRET = "test-secret"
 @pytest.fixture
 def auth_client(monkeypatch):
     """Real login + require_user, with a seeded test user and known secret."""
-    settings = Settings(
-        groq_api_key="", groq_model="", embedding_model="", chroma_dir="",
-        docs_dir="", chunk_size=1, chunk_overlap=0, top_k=1,
-        retrieval_backend="chroma", qdrant_url="",
+    settings = make_settings(
         jwt_secret=SECRET, jwt_expire_minutes=60,
         users_seed=json.dumps([{"username": "alice", "password_hash": hash_password("pw")}]),
     )
