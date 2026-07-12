@@ -1,4 +1,3 @@
-import time
 import jwt
 import pytest
 from rag.auth.security import (
