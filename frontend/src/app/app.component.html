@@ -1,11 +1,14 @@
 <header class="topbar">
   <div class="topbar-inner">
     <h1 class="brand">⌘ Internal Docs Search</h1>
-    <nav class="tabs">
-      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Search</a>
-      <a routerLink="/history" routerLinkActive="active">History</a>
-      <a routerLink="/stats" routerLinkActive="active">Stats</a>
-    </nav>
+    @if (auth.isLoggedIn()) {
+      <nav class="tabs">
+        <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Search</a>
+        <a routerLink="/history" routerLinkActive="active">History</a>
+        <a routerLink="/stats" routerLinkActive="active">Stats</a>
+      </nav>
+      <button class="logout" type="button" (click)="logout()">Log out</button>
+    }
   </div>
 </header>
 

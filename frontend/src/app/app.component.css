@@ -41,6 +41,18 @@
 .tabs a:hover { color: var(--text-body); }
 .tabs a.active { background: var(--surface-3); color: var(--text); }
 
+.logout {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 4px 12px;
+  transition: color 0.15s, background 0.15s;
+}
+.logout:hover { background: var(--surface-3); color: var(--text); }
+
 .page {
   margin: 0 auto;
   max-width: 640px;
