@@ -117,13 +117,18 @@ until the model and BM25 index are loaded (liveness probe restarts a wedged proc
 an initContainer holds the api until the ingest Job has produced the index. Basic
 resource requests/limits are set (not yet load-benchmarked).
 
-## 9. No access control / multi-tenancy — 🔴 (out of scope)
+## 9. No access control / multi-tenancy — 🟡 (Phase 7: app-level auth)
 
-**Now:** any user can retrieve any chunk. For *internal* docs this is a real concern
-(per-team/per-doc permissions).
+**Now (delivered in Phase 7):** app-level authentication — users seeded via config
+(`RAG_USERS`, bcrypt hashes; no signup/DB), stateless HS256 JWT (`RAG_JWT_SECRET`,
+default 8 h expiry), `/query` requires a Bearer token while `/health`/`/metrics` stay
+open; Angular login page + HTTP interceptor + route guard.
 
-**Mitigation (future):** retrieval-time metadata filtering by the caller's allowed
-sources, plus the API-key auth from Phase 7. Out of scope for the learning corpus.
+**Honest gaps:** no registration or user DB (env-seeded only), no refresh tokens or
+revocation, no roles/multi-tenancy — any logged-in user retrieves any chunk (per-team/
+per-doc permissions via retrieval-time metadata filtering remain future), token in
+`localStorage` (XSS-readable), no login rate-limit/lockout, Grafana/Prometheus still
+unauthenticated.
 
 ## 10. Packaging / reproducible deploys — 🟢 done (Phase 5)
 
@@ -152,7 +157,7 @@ k8s manifests are Phase 6.
 | 6 | Retrieval quality tuning | 🔴 | Phase 3 (eval first) |
 | 7 | Observability | 🟢 | Phase 4 metrics + Phase 6c dashboards (done); prod-grade monitoring stack later |
 | 8 | Cold start / readiness | 🟢 | Phase 6a (probes, done) |
-| 9 | Access control | 🔴 | future (+ Phase 7 auth) |
+| 9 | Access control | 🟡 | Phase 7 app-level auth (seeded users + JWT, done); roles/multi-tenancy future |
 | 10 | Packaging / reproducible deploys | 🟢 | Phase 5 (Docker, done) |
 
 **Design principle that makes all of this incremental:** every external concern sits

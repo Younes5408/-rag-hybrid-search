@@ -57,7 +57,8 @@ kubectl rollout status deployment/rag-api -n rag
   `kubectl apply -f k8s/00-namespace.yaml` first (or `kubectl apply -f k8s/` once, then
   create the secret and delete/re-apply the failed Job).
 - Re-ingest: `kubectl delete job rag-ingest -n rag && kubectl apply -f k8s/03-ingest-job.yaml`.
-- Updated the Groq key in `.env`? Refresh the cluster copy:
+- Updated the Groq key — or the Phase 7 auth vars (`RAG_JWT_SECRET`, `RAG_USERS`) — in
+  `.env`? They all live in the same `rag-secrets` Secret; refresh the cluster copy:
   `kubectl delete secret rag-secrets -n rag && kubectl create secret generic rag-secrets -n rag --from-env-file=.env && kubectl rollout restart deployment/rag-api -n rag`.
 - Teardown: `kubectl delete ns rag` (the ingress-nginx namespace too, to remove the controller).
 
@@ -160,6 +161,24 @@ A `/` shortcut focuses the search box.
   `rag_queries_total`, `rag_refusals_total`, and the `rag_retrieval_seconds` /
   `rag_generation_seconds` stage histograms.
 - Every query emits one structured JSON log line with stage timings and the refused flag.
+
+## Authentication (Phase 7)
+
+`/query` requires a `Bearer` JWT — `/health` and `/metrics` stay open (probes and
+Prometheus keep working unauthenticated). Users are **seeded via config**; there is
+no signup and no user database.
+
+- Seed at least one user in `.env` (see `.env.example`): `RAG_USERS` is a JSON list of
+  `{"username": ..., "password_hash": ...}` entries. Generate a bcrypt hash with
+  `python -m rag.auth.hash <password>`. Set `RAG_JWT_SECRET` to a long random string.
+- Login flow: the web UI redirects logged-out visitors to `/login`;
+  `POST /auth/login` returns a stateless HS256 JWT (expiry `RAG_JWT_EXPIRE_MINUTES`,
+  default 480). The Angular app stores it in `localStorage`, attaches it to `/api/*`
+  requests, and a 401 clears it and redirects back to the login page.
+- Docker/compose: the three vars flow from `.env` automatically (`env_file`).
+- Kubernetes: they ride in the existing `rag-secrets` Secret — after changing them,
+  re-create the secret from `.env` and restart `rag-api` (exact commands in the k8s
+  section above).
 
 ## Tests
 

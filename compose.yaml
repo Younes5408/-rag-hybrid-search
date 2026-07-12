@@ -41,7 +41,7 @@ services:
         condition: service_completed_successfully
       qdrant:
         condition: service_healthy
-    env_file: [.env]
+    env_file: [.env]   # also carries Phase 7 auth: RAG_JWT_SECRET, RAG_JWT_EXPIRE_MINUTES, RAG_USERS
     environment:
       HF_HUB_OFFLINE: "1"   # model is baked into the image; skip HF freshness checks
       RETRIEVAL_BACKEND: "qdrant"
