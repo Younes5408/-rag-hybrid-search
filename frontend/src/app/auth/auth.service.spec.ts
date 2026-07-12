@@ -44,4 +44,12 @@ describe('AuthService', () => {
     localStorage.setItem('rag-token', tokenWithExp(1));
     expect(svc.isLoggedIn()).toBeFalse();
   });
+
+  it('isLoggedIn handles base64url + UTF-8 payloads', () => {
+    // {"sub":"josé???>>>","exp":9999999999} — base64url-encoded (contains "-"
+    // and "_", no padding); plain atob() throws on it
+    const payload = 'eyJzdWIiOiJqb3PDqT8_Pz4-PiIsImV4cCI6OTk5OTk5OTk5OX0';
+    localStorage.setItem('rag-token', `h.${payload}.s`);
+    expect(svc.isLoggedIn()).toBeTrue();
+  });
 });

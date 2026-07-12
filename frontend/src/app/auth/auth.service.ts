@@ -35,7 +35,10 @@ export class AuthService {
     const tok = this.token();
     if (!tok) return false;
     try {
-      const payload = JSON.parse(atob(tok.split('.')[1]));
+      // JWT payloads are base64url (not what atob expects) and UTF-8
+      const b64 = tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const payload = JSON.parse(new TextDecoder().decode(bytes));
       return typeof payload.exp === 'number' && payload.exp * 1000 > Date.now();
     } catch {
       return false;
