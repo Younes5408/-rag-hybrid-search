@@ -21,7 +21,9 @@ services:
       dockerfile: Dockerfile
     image: rag-backend:latest
     command: ["python", "-m", "rag.ingest"]
-    env_file: [.env]
+    env_file:
+      - path: .env
+        format: raw   # no interpolation — bcrypt hashes in RAG_USERS contain '$'
     environment:
       HF_HUB_OFFLINE: "1"   # model is baked into the image; skip HF freshness checks (minutes of retries when egress is blocked)
       RETRIEVAL_BACKEND: "qdrant"
@@ -41,7 +43,12 @@ services:
         condition: service_completed_successfully
       qdrant:
         condition: service_healthy
-    env_file: [.env]   # also carries Phase 7 auth: RAG_JWT_SECRET, RAG_JWT_EXPIRE_MINUTES, RAG_USERS
+    env_file:
+      # also carries Phase 7 auth: RAG_JWT_SECRET, RAG_JWT_EXPIRE_MINUTES, RAG_USERS.
+      # format:raw — compose must NOT interpolate: bcrypt hashes contain '$' sequences
+      # ($2b$12$... would silently corrupt to $2b$12...), kubectl reads the file raw.
+      - path: .env
+        format: raw
     environment:
       HF_HUB_OFFLINE: "1"   # model is baked into the image; skip HF freshness checks
       RETRIEVAL_BACKEND: "qdrant"
