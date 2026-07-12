@@ -645,7 +645,7 @@ git commit -m "feat(ui): AuthService — login/logout/token/isLoggedIn (localSto
 
 **Files:**
 - Create: `frontend/src/app/auth/auth.interceptor.ts` (+ `.spec.ts`), `frontend/src/app/auth/auth.guard.ts` (+ `.spec.ts`)
-- Modify: `frontend/src/app/app.config.ts`, `frontend/src/app/app.routes.ts`
+- Modify: `frontend/src/app/app.config.ts` (register interceptor only — the `app.routes.ts` wiring is DEFERRED to Task 6; see Step 4)
 
 **Interfaces:**
 - Consumes: `AuthService` (Task 4).
@@ -814,24 +814,7 @@ export const appConfig: ApplicationConfig = {
 };
 ```
 
-Replace `frontend/src/app/app.routes.ts` with (adds `/login`, guards the three pages):
-```typescript
-import { Routes } from '@angular/router';
-import { SearchPageComponent } from './search-page/search-page.component';
-import { HistoryPageComponent } from './history-page/history-page.component';
-import { StatsPageComponent } from './stats-page/stats-page.component';
-import { LoginPageComponent } from './login-page/login-page.component';
-import { authGuard } from './auth/auth.guard';
-
-export const routes: Routes = [
-  { path: 'login', component: LoginPageComponent },
-  { path: '', component: SearchPageComponent, canActivate: [authGuard] },
-  { path: 'history', component: HistoryPageComponent, canActivate: [authGuard] },
-  { path: 'stats', component: StatsPageComponent, canActivate: [authGuard] },
-  { path: '**', redirectTo: '' },
-];
-```
-Note: `LoginPageComponent` is created in Task 6. Until then the app won't compile — Task 5's specs target the interceptor/guard in isolation and pass; the full `ng build`/app compile is verified at the end of Task 6.
+**Do NOT touch `frontend/src/app/app.routes.ts` in this task — leave it exactly as-is.** Wiring `/login` + the guards into the routes imports `LoginPageComponent` (created in Task 6), and Angular's `tsconfig.spec.json` type-checks ALL `*.spec.ts` (not just the `--include`d ones). So `app.component.spec.ts` → `app.routes.ts` → a not-yet-existing `LoginPageComponent` would break the ENTIRE Karma compile, making Task 5 unverifiable. `authGuard` is defined here but not wired until Task 6. Leaving `app.routes.ts` unchanged keeps this task's tree compiling and its two specs independently green. (This is a fix for a sequencing gap found during execution.)
 
 - [ ] **Step 5: Run the interceptor + guard specs to verify they pass**
 
@@ -841,8 +824,8 @@ Expected: PASS (5 specs: 3 interceptor + 2 guard).
 - [ ] **Step 6: Commit**
 
 ```bash
-git add frontend/src/app/auth/auth.interceptor.ts frontend/src/app/auth/auth.interceptor.spec.ts frontend/src/app/auth/auth.guard.ts frontend/src/app/auth/auth.guard.spec.ts frontend/src/app/app.config.ts frontend/src/app/app.routes.ts
-git commit -m "feat(ui): auth HTTP interceptor + route guard; wire into app config/routes"
+git add frontend/src/app/auth/auth.interceptor.ts frontend/src/app/auth/auth.interceptor.spec.ts frontend/src/app/auth/auth.guard.ts frontend/src/app/auth/auth.guard.spec.ts frontend/src/app/app.config.ts
+git commit -m "feat(ui): auth HTTP interceptor + route guard; register interceptor"
 ```
 
 ---
@@ -851,11 +834,11 @@ git commit -m "feat(ui): auth HTTP interceptor + route guard; wire into app conf
 
 **Files:**
 - Create: `frontend/src/app/login-page/login-page.component.ts`, `.html`, `.css`, `.spec.ts`
-- Modify: `frontend/src/app/app.component.ts`, `frontend/src/app/app.component.html`
+- Modify: `frontend/src/app/app.routes.ts` (deferred from Task 5), `frontend/src/app/app.component.ts`, `frontend/src/app/app.component.html`
 
 **Interfaces:**
-- Consumes: `AuthService` (Task 4), `Router`.
-- Produces: `LoginPageComponent` (consumed by `app.routes.ts` from Task 5).
+- Consumes: `AuthService` (Task 4), `Router`, `authGuard` (Task 5).
+- Produces: `LoginPageComponent`, wired into `app.routes.ts` in Step 3b.
 
 - [ ] **Step 1: Write the failing spec**
 
@@ -978,6 +961,26 @@ Create `frontend/src/app/login-page/login-page.component.css`:
 .error { color: #f87171; }
 ```
 
+- [ ] **Step 3b: Wire `/login` + guards into the routes** (now that `LoginPageComponent` exists — this is the `app.routes.ts` edit deferred from Task 5)
+
+Replace `frontend/src/app/app.routes.ts` with:
+```typescript
+import { Routes } from '@angular/router';
+import { SearchPageComponent } from './search-page/search-page.component';
+import { HistoryPageComponent } from './history-page/history-page.component';
+import { StatsPageComponent } from './stats-page/stats-page.component';
+import { LoginPageComponent } from './login-page/login-page.component';
+import { authGuard } from './auth/auth.guard';
+
+export const routes: Routes = [
+  { path: 'login', component: LoginPageComponent },
+  { path: '', component: SearchPageComponent, canActivate: [authGuard] },
+  { path: 'history', component: HistoryPageComponent, canActivate: [authGuard] },
+  { path: 'stats', component: StatsPageComponent, canActivate: [authGuard] },
+  { path: '**', redirectTo: '' },
+];
+```
+
 - [ ] **Step 4: Add a logout control to the shell**
 
 Update `frontend/src/app/app.component.ts` to inject `AuthService`/`Router`:
@@ -1022,8 +1025,8 @@ Expected: production build succeeds (confirms `app.routes.ts`'s `LoginPageCompon
 - [ ] **Step 6: Commit**
 
 ```bash
-git add frontend/src/app/login-page frontend/src/app/app.component.ts frontend/src/app/app.component.html
-git commit -m "feat(ui): login page + shell logout; hide tabs when logged out"
+git add frontend/src/app/login-page frontend/src/app/app.routes.ts frontend/src/app/app.component.ts frontend/src/app/app.component.html
+git commit -m "feat(ui): login page + routes wiring + shell logout; hide tabs when logged out"
 ```
 
 ---
