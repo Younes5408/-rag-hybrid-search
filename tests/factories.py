@@ -17,6 +17,7 @@ _SETTINGS_DEFAULTS = dict(
     jwt_secret="",
     jwt_expire_minutes=480,
     users_seed="[]",
+    enable_docs=False,
 )
 
 

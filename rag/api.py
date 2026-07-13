@@ -15,7 +15,15 @@ from rag.logging_config import setup_logging
 from rag.auth.security import create_access_token, decode_access_token
 from rag.auth.users import UserStore
 
-app = FastAPI(title="RAG Hybrid Search")
+def _openapi_kwargs(enable_docs: bool) -> dict:
+    # when disabled, null out Swagger (/docs), ReDoc (/redoc) and the OpenAPI schema
+    # (/openapi.json) so the public proxy can't serve the API surface
+    if enable_docs:
+        return {}
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+
+app = FastAPI(title="RAG Hybrid Search", **_openapi_kwargs(Settings.from_env().enable_docs))
 setup_logging()
 app.add_middleware(
     CORSMiddleware,
