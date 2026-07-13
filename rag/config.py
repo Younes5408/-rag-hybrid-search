@@ -17,6 +17,10 @@ class Settings:
     top_k: int
     retrieval_backend: str
     qdrant_url: str
+    jwt_secret: str
+    jwt_expire_minutes: int
+    users_seed: str
+    enable_docs: bool
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -31,4 +35,10 @@ class Settings:
             top_k=int(os.getenv("TOP_K", "4")),
             retrieval_backend=os.getenv("RETRIEVAL_BACKEND", "chroma"),
             qdrant_url=os.getenv("QDRANT_URL", "http://localhost:6333"),
+            jwt_secret=os.getenv("RAG_JWT_SECRET", ""),
+            jwt_expire_minutes=int(os.getenv("RAG_JWT_EXPIRE_MINUTES", "480")),
+            users_seed=os.getenv("RAG_USERS", "[]"),
+            # Swagger/ReDoc/OpenAPI are off by default (they leak the full API surface
+            # through the public proxy); opt in for direct-pod debugging.
+            enable_docs=os.getenv("RAG_ENABLE_DOCS", "").strip().lower() in ("1", "true", "yes", "on"),
         )

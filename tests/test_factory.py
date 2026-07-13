@@ -1,16 +1,7 @@
-from dataclasses import replace
-from rag.config import Settings
 from rag.factory import make_store, make_hybrid_retriever
 from rag.vector_store import QdrantVectorStore, ChromaVectorStore
 from rag.retriever import QdrantHybridRetriever, HybridRetriever
-
-
-def _settings(**over):
-    base = Settings(groq_api_key="", groq_model="m", embedding_model="all-MiniLM-L6-v2",
-                    chroma_dir=".chroma", docs_dir="docs/company", chunk_size=600,
-                    chunk_overlap=100, top_k=4, retrieval_backend="chroma",
-                    qdrant_url=":memory:")
-    return replace(base, **over)
+from tests.factories import make_settings as _settings
 
 
 class _FakeEmbedder:

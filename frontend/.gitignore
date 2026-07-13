@@ -8,6 +8,8 @@
 
 # Node
 /node_modules
+# project-local Chrome for Testing (karma.conf.js picks it up automatically)
+/.browsers
 npm-debug.log
 yarn-error.log
 

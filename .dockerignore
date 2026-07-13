@@ -14,3 +14,4 @@ frontend/dist/
 frontend/.angular/
 docs/vault/
 docs/superpowers/
+frontend/.browsers/

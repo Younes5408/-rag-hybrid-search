@@ -1,0 +1,10 @@
+.login-card {
+  max-width: 320px;
+  margin: 15vh auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.login-card form { display: flex; flex-direction: column; gap: 0.75rem; }
+.login-card label { display: flex; flex-direction: column; gap: 0.25rem; }
+.error { color: #f87171; }
