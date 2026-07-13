@@ -21,8 +21,9 @@ docker compose up --build        # builds images, ingests the corpus, starts the
 - `api` (FastAPI) starts once ingestion completes and is reachable only inside the compose
   network. `web` (nginx) serves the Angular UI and proxies `/api/*` to the backend.
 - Re-ingest after changing docs: `docker compose run --rm ingest`.
-- Debug the API directly: uncomment the `8000:8000` port under `api` in `compose.yaml`,
-  then browse `http://localhost:8000/docs`.
+- Debug the API directly: uncomment the `8000:8000` port under `api` in `compose.yaml`
+  and set `RAG_ENABLE_DOCS=1` (Swagger `/docs` is off by default), then browse
+  `http://localhost:8000/docs`.
 - Stop: `docker compose down` (add `-v` to also drop the indexed data).
 
 ## Run on Kubernetes (Phase 6a + 6b)

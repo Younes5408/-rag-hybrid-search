@@ -54,7 +54,7 @@ services:
       RETRIEVAL_BACKEND: "qdrant"
       QDRANT_URL: "http://qdrant:6333"
     # ports:
-    #   - "8000:8000"   # uncomment for direct API / Swagger (/docs) debugging
+    #   - "8000:8000"   # uncomment (+ RAG_ENABLE_DOCS=1) for direct API / Swagger (/docs) debugging
     restart: unless-stopped
 
   # nginx: serves the Angular build and reverse-proxies /api/* to the backend
