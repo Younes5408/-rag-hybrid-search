@@ -6,6 +6,14 @@ metadata:
   annotations:
     # k8s twin of the compose-nginx trailing-slash strip: /api/query -> /query
     nginx.ingress.kubernetes.io/rewrite-target: /$2
+    # The query pipeline (embedder + Qdrant + Groq) is lazy-loaded on the first
+    # /query call, not at /health, so the readiness probe doesn't gate on it.
+    # A cold pod under CPU contention (e.g. right after k8s-resume.ps1 relaunches
+    # everything at once) can take well over nginx's 60s default to answer the
+    # very first query — bump the gateway timeout so a slow-but-succeeding
+    # request isn't killed as a 504. Subsequent requests are fast (cached).
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
 spec:
   ingressClassName: nginx
   rules:

@@ -63,6 +63,35 @@ kubectl rollout status deployment/rag-api -n rag
   `kubectl delete secret rag-secrets -n rag && kubectl create secret generic rag-secrets -n rag --from-env-file=.env && kubectl rollout restart deployment/rag-api -n rag`.
 - Teardown: `kubectl delete ns rag` (the ingress-nginx namespace too, to remove the controller).
 
+### Pause / resume the stack (save local resources)
+
+Kubernetes keeps every Deployment/StatefulSet at its configured replica count, so
+stopping the containers directly (e.g. `docker stop`) just makes it relaunch them —
+that's the reconciliation loop working as designed. The correct way to "stop" a k8s
+workload is to tell it the desired replica count is 0; with nothing desired, there's
+nothing to restart.
+
+```powershell
+.\scripts\k8s-pause.ps1     # scales rag-api, rag-web, qdrant, prometheus, grafana to 0
+.\scripts\k8s-resume.ps1    # scales them back to the replicas in k8s/*.yaml, waits for rollout
+```
+
+- Nothing is deleted — the Qdrant index, dashboards, and secrets/config all live on
+  their PVCs/ConfigMaps, so resuming needs no re-ingest.
+- This does **not** touch self-healing: a Deployment/StatefulSet running at its normal
+  replica count still replaces a crashed or deleted pod automatically (that's a
+  property of any replicas > 0 workload, not something pausing disables). Only "stop
+  everything" is manual; "recover from a crash while running" stays automatic.
+- **First query after a full resume can be slow.** The embedder model is lazy-loaded
+  on each `rag-api` replica's first `/query` call, not at `/health` — a cold pod
+  under CPU load (e.g. this machine also running other Docker workloads) can take
+  well over a minute per replica. The `rag` Ingress' `proxy-read-timeout`/
+  `proxy-send-timeout` are set to 300s so a slow-but-succeeding first request isn't
+  killed as a 504; every request after that is fast (cached in-process).
+- Re-running `kubectl apply -f k8s/` while paused resets replicas to the YAML
+  defaults and un-pauses everything — expected, since that's the same source of
+  truth `k8s-resume.ps1` reads from.
+
 ### Monitoring (Phase 6c)
 
 `kubectl apply -f k8s/` also brings up Prometheus + Grafana, scraping both `rag-api` pods.
